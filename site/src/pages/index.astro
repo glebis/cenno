@@ -206,6 +206,25 @@ const panels = [
       </div>
     </section>
 
+    <!-- 2b · AMBIENT — the 45 s film: a day of asks. Landscape on wide screens, the 9:16 cut on a portrait phone.
+         Never autoplays with sound; only metadata loads until play. -->
+    <section class="panel" id="film" data-flow="ambient" aria-label="Demo video">
+      <div class="panel-body reveal">
+        <h2>A day with cenno, in 45&nbsp;seconds</h2>
+        <p class="lede film-lede">
+          Morning check-ins, a picture to pick, sounds to audition, a key kept out of
+          the agent's sight, and one "Ship it?" over the terminal.
+        </p>
+        <video class="film" controls playsinline preload="metadata"
+               poster="/video/cenno-demo-poster.jpg"
+               data-poster-vertical="/video/cenno-demo-vertical-poster.jpg"
+               aria-label="cenno demo: a day of agents asking and you answering">
+          <source src="/video/cenno-demo-vertical.mp4" type="video/mp4" media="(orientation: portrait) and (max-width: 640px)" />
+          <source src="/video/cenno-demo.mp4" type="video/mp4" />
+        </video>
+      </div>
+    </section>
+
     <!-- 3a · PAPER — every way to answer, live: the app's own components -->
     <section class="panel" id="widgets" data-flow="paper" aria-label="Ways to answer">
       <div class="panel-body reveal">
@@ -591,6 +610,12 @@ const panels = [
         { rootMargin: "0px 0px -15% 0px", threshold: 0 }
       );
       document.querySelectorAll(".reveal").forEach((el) => revealer.observe(el));
+
+      // the film: a portrait phone plays the 9:16 cut (its <source media>), so it gets that cut's poster too
+      const film = document.querySelector("video.film");
+      if (film && matchMedia("(orientation: portrait) and (max-width: 640px)").matches) {
+        film.poster = film.dataset.posterVertical;
+      }
 
       // Staggered groups: pre-index children so each arrives a beat after the
       // last when the group scrolls into view (CSS reads --i for the delay).
@@ -1087,6 +1112,20 @@ const panels = [
       }
       @media (max-width: 960px) {
         .companion-body { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      /* ——— the film ——————————————————————————————————————— */
+      .film-lede { max-width: 48ch; }
+      .film {
+        /* capped by height too, so its controls clear the page's dot navigation on short windows */
+        display: block; width: auto; max-width: 100%; max-height: 60vh; aspect-ratio: 16 / 9; height: auto;
+        margin-top: var(--cenno-space-4);
+        border-radius: 18px; background: var(--cenno-color-paper);
+        box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+      }
+      @media (orientation: portrait) and (max-width: 640px) {
+        /* the 9:16 cut: capped so the controls stay on screen */
+        .film { aspect-ratio: 9 / 16; max-height: 80vh; width: auto; max-width: 100%; margin-inline: auto; }
       }
 
       /* ——— presentation preview (slide cards) ——————————————— */
