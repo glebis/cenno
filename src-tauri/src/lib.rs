@@ -866,8 +866,39 @@ pub fn open_help_window(app: &tauri::AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Runs in the FIRST instance when another `cenno` GUI launch is attempted
+/// (the second process exits right after handing over its argv/cwd).
+///
+/// Most of these come from the MCP bridge (`--tray`), which needs nothing
+/// from the panel: the second launch just means a host started before the
+/// socket was bound.
+/// A non-`--tray` launch (Finder double-click, `open -a cenno`) is a person
+/// asking for the app, so surface any waiting prompt.
+fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, _cwd: String) {
+    if argv.iter().any(|a| a == "--tray") {
+        eprintln!("cenno: second --tray launch ignored");
+        return;
+    }
+    // The plugin listens before our setup hook runs; replay_pending's
+    // `state::<…>()` would panic (→ abort, as in the original crash) if a
+    // launch lands in that window. Nothing can be pending yet anyway.
+    if app.try_state::<SuppressionState>().is_none() || app.try_state::<PromptRegistry>().is_none() {
+        return;
+    }
+    replay_pending(app, true);
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
+        // MUST be the first plugin: a second GUI launch exits here, before
+        // any other plugin or the setup hook runs. Without it, the
+        // `--mcp-stdio` bridge (spawned by every MCP host at login) races the
+        // first instance's socket bind, starts duplicate GUIs, and those
+        // duplicates abort in applicationDidFinishLaunching hours later
+        // (crash 2026-11-29: two copies from watchman + Tana).
+        // The bridge keeps polling the socket, so it still connects to the
+        // surviving instance.
+        .plugin(tauri_plugin_single_instance::init(on_second_instance))
         .plugin(tauri_plugin_opener::init())
         // GitHub-releases updater + the dialogs its tray-menu flow shows
         // (updater.rs). Endpoint/pubkey live in tauri.conf.json `plugins.updater`.

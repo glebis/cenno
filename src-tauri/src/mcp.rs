@@ -546,9 +546,8 @@ pub async fn start_socket_server(
     routing: crate::routing::RoutingConfig,
     screen_context: ScreenContextServices,
 ) -> anyhow::Result<()> {
-    // TODO(plan4): two concurrent launches can unlink each other's live socket —
-    // enforce single instance (tauri-plugin-single-instance) instead of smarter
-    // socket dancing.
+    // Concurrent GUI launches are prevented by tauri-plugin-single-instance
+    // (lib.rs), so only one process ever reaches this unlink-and-bind.
     if sock_path.exists() {
         match tokio::net::UnixStream::connect(&sock_path).await {
             Ok(_) => anyhow::bail!(
