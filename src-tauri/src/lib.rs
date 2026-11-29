@@ -888,7 +888,30 @@ fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, _cwd: String) {
     replay_pending(app, true);
 }
 
+/// Opt out of macOS window restoration before NSApplication starts.
+///
+/// After any crash, AppKit's next launch shows "cenno unexpectedly quit while
+/// reopening windows — Reopen / Don't Reopen?" as a MODAL alert inside the
+/// launch Apple Event, before applicationDidFinishLaunching. A `--tray` app
+/// has no Dock icon to surface it, so launch blocked indefinitely and the
+/// MCP socket never bound (seen 2026-11-29: duplicates stuck ~9.5 h). cenno
+/// has no windows worth restoring — the panel is positioned from config.
+#[cfg(target_os = "macos")]
+fn disable_window_restoration() {
+    use tauri_nspanel::cocoa::base::{id, nil, YES};
+    use tauri_nspanel::cocoa::foundation::NSString;
+    use tauri_nspanel::objc::{class, msg_send, sel, sel_impl};
+    unsafe {
+        let defaults: id = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let key = NSString::alloc(nil).init_str("ApplePersistenceIgnoreState");
+        let _: () = msg_send![defaults, setBool: YES forKey: key];
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    disable_window_restoration();
+
     let builder = tauri::Builder::default()
         // MUST be the first plugin: a second GUI launch exits here, before
         // any other plugin or the setup hook runs. Without it, the

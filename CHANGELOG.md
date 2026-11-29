@@ -6,6 +6,14 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A crash no longer stalls the next launch.** After cenno quit unexpectedly,
+  macOS asked "Reopen windows?" in a modal alert before the app finished
+  launching. Started from the tray, cenno has no Dock icon to bring that alert
+  forward, so it waited — sometimes for hours — and agents could not reach it.
+  cenno now opts out of window restoration; it has no windows to restore.
+
 ## [0.7.0] — 2026-11-29
 
 ### Added
