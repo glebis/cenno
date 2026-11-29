@@ -6,6 +6,8 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-11-29
+
 ### Added
 
 - **Agents can collect a credential without receiving it.** A new
@@ -37,6 +39,11 @@ All notable changes to cenno are documented here. The format follows
   configured, `~/.sops.yaml` discovery still applies.
 - `cenno secret run` no longer panics on a second variadic argument; extra
   secrets are named with `--with`.
+- **Only one cenno runs at a time.** Every MCP host started at login spawned
+  its own `cenno --tray` if it arrived before the first one was listening;
+  the extra copies hung, then crashed hours later. A second launch now exits
+  straight away, and opening cenno while it is already running (Finder,
+  `open -a cenno`) shows the waiting prompt instead.
 
 ## [0.6.0] — 2026-11-11
 
