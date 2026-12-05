@@ -129,15 +129,56 @@ fn secret_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.sops.json"))
 }
 
-/// The sops binary to run. Configurable for Homebrew-on-Apple-Silicon vs
-/// system paths, but resolved from `PATH` by default.
+/// Directories probed when `sops` is not found on the process `PATH`.
+///
+/// A GUI app started by launchd (or Finder) inherits the minimal
+/// `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, so Homebrew's `/opt/homebrew/bin`
+/// (Apple Silicon) or `/usr/local/bin` (Intel) is invisible and a bare
+/// `Command::new("sops")` fails with `No such file or directory` even though
+/// the user has sops installed. The rest cover MacPorts and the two common
+/// Nix profile locations.
+const FALLBACK_BIN_DIRS: &[&str] = &[
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/opt/local/bin",
+    "/run/current-system/sw/bin",
+    "/nix/var/nix/profiles/default/bin",
+];
+
+/// The sops binary to run: an explicit `secrets.sops_binary`, else `sops`
+/// resolved from `PATH`, else from [`FALLBACK_BIN_DIRS`].
 fn sops_bin(cfg: &SecretsConfig) -> String {
-    cfg.sops_binary
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("sops")
-        .to_string()
+    if let Some(explicit) = cfg.sops_binary.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        return explicit.to_string();
+    }
+    resolve_bin("sops", FALLBACK_BIN_DIRS)
+}
+
+/// Resolve `name` the way `execvp` would, then fall back to `dirs`.
+///
+/// `name` containing a `/` is a path, not a lookup (same rule as `execvp`), so
+/// it is returned untouched — the caller's spawn error should quote what the
+/// user configured. When nothing is found, `name` is returned unchanged so the
+/// error message still says which binary is missing.
+fn resolve_bin(name: &str, dirs: &[&str]) -> String {
+    if name.contains('/') {
+        return name.to_string();
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return candidate.display().to_string();
+            }
+        }
+    }
+    for dir in dirs {
+        let candidate = Path::new(dir).join(name);
+        if candidate.is_file() {
+            return candidate.display().to_string();
+        }
+    }
+    name.to_string()
 }
 
 /// Resolve the age recipient to encrypt to.
@@ -368,7 +409,8 @@ pub fn get(cfg: &SecretsConfig, name: &str) -> Result<String, String> {
 
 /// Decrypt a file into a JSON object.
 fn decrypt_doc(cfg: &SecretsConfig, path: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
-    let mut child = Command::new(sops_bin(cfg))
+    let sops = sops_bin(cfg);
+    let mut child = Command::new(&sops)
         .args(["--decrypt", "--input-type", "json", "--output-type", "json"])
         .arg(path)
         .stdin(Stdio::null())
@@ -377,8 +419,8 @@ fn decrypt_doc(cfg: &SecretsConfig, path: &Path) -> Result<serde_json::Map<Strin
         .spawn()
         .map_err(|e| {
             format!(
-                "could not run {}: {e} — install sops (brew install sops)",
-                sops_bin(cfg)
+                "could not run {sops}: {e} — install sops (brew install sops) or set \
+                 secrets.sops_binary in ~/.cenno/config.json"
             )
         })?;
     let mut stdout = Vec::new();
@@ -503,6 +545,39 @@ mod tests {
     fn path_is_name_dot_sops_json() {
         let dir = Path::new("/tmp/x");
         assert_eq!(secret_path(dir, "k").display().to_string(), "/tmp/x/k.sops.json");
+    }
+
+    #[test]
+    fn explicit_sops_binary_wins_over_path_lookup() {
+        let c = SecretsConfig {
+            sops_binary: Some("  /custom/bin/sops  ".into()),
+            ..Default::default()
+        };
+        assert_eq!(sops_bin(&c), "/custom/bin/sops");
+        // Blank is not an instruction — fall through to resolution.
+        let blank = SecretsConfig { sops_binary: Some("   ".into()), ..Default::default() };
+        assert_eq!(sops_bin(&blank), resolve_bin("sops", FALLBACK_BIN_DIRS));
+    }
+
+    #[test]
+    fn resolve_bin_finds_binary_in_fallback_dir_not_on_path() {
+        let tmp = std::env::temp_dir().join(format!("cenno-resolve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        // A name no real system has, so the PATH pass cannot match it.
+        let name = "cenno-nonexistent-sops-xyz";
+        std::fs::write(tmp.join(name), b"#!/bin/sh\n").unwrap();
+        let dir = tmp.display().to_string();
+        assert_eq!(
+            resolve_bin(name, &[dir.as_str()]),
+            tmp.join(name).display().to_string(),
+            "a launchd PATH must not hide a Homebrew-style binary"
+        );
+        // Not found anywhere → the bare name comes back for the error message.
+        assert_eq!(resolve_bin(name, &[]), name);
+        // A path with a separator is never looked up.
+        assert_eq!(resolve_bin("/nope/sops", &[dir.as_str()]), "/nope/sops");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

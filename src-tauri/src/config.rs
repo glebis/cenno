@@ -157,7 +157,8 @@ impl CaptureConfig {
 ///
 /// Values are stored sops-encrypted on disk; see `crate::secret`. Every field is
 /// optional so the defaults (age key at `~/.config/sops/age/keys.txt`, the `sops`
-/// on `PATH`, `~/.cenno/secrets/`) work with no configuration at all.
+/// on `PATH` or in the usual Homebrew/MacPorts/Nix bin dirs, `~/.cenno/secrets/`)
+/// work with no configuration at all.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SecretsConfig {
@@ -168,7 +169,9 @@ pub struct SecretsConfig {
     /// `# public key:` comment in `~/.config/sops/age/keys.txt`, then whatever a
     /// `.sops.yaml` says (sops resolves it itself).
     pub age_recipient: Option<String>,
-    /// Path or name of the sops executable. Default `sops` (from `PATH`).
+    /// Path or name of the sops executable. Default: `sops` resolved from `PATH`,
+    /// then from the standard Homebrew/MacPorts/Nix bin directories (a
+    /// login-launched GUI app inherits launchd's minimal `PATH`).
     pub sops_binary: Option<String>,
 }
 

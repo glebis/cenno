@@ -41,7 +41,7 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
   "secrets": {
     "dir": "~/.cenno/secrets",     // where <name>.sops.json files live
     "age_recipient": null,         // explicit age1… recipient; else SOPS_AGE_RECIPIENTS, else ~/.config/sops/age/keys.txt
-    "sops_binary": null            // absolute path when sops is not on PATH
+    "sops_binary": null            // override; default resolves sops from PATH, then Homebrew/MacPorts/Nix dirs
   },
   "widgets": { /* see below */ }
 }
@@ -76,9 +76,14 @@ mode `0600`. The age recipient is resolved in this order:
 4. Otherwise none is passed, and sops resolves a `.sops.yaml` on its own.
 
 Only the `value` field is encrypted; `name`, `format` and `label` are stored
-plaintext (sops `_unencrypted` suffix) so listing never decrypts. Set
-`secrets.sops_binary` when `sops` is not on the app's `PATH` (a GUI-launched
-app does not inherit your shell `PATH` — this is the usual first-run failure).
+plaintext (sops `_unencrypted` suffix) so listing never decrypts.
+
+`sops` is looked up on the app's `PATH` first, then in the usual install
+directories (`/opt/homebrew/bin`, `/usr/local/bin`, `/opt/local/bin`, the Nix
+profiles). That matters because a login-launched GUI app inherits launchd's
+minimal `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, so Homebrew is invisible to it.
+Set `secrets.sops_binary` only to override — e.g. a custom build or a version
+manager shim.
 
 Requires sops ≥ 3.8 and an age key. Check with `cenno secret list`; it reports
 a clear error rather than failing at the first save.

@@ -8,6 +8,13 @@ All notable changes to cenno are documented here. The format follows
 
 ### Fixed
 
+- **Secret storage works when cenno is launched at login.** A GUI app started by
+  launchd inherits `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, so a bare `sops` lookup
+  failed with `could not run sops: No such file or directory` even with sops
+  installed via Homebrew. cenno now falls back to `/opt/homebrew/bin`,
+  `/usr/local/bin`, MacPorts and the Nix profiles when `PATH` does not have it.
+  `secrets.sops_binary` remains an override, not a requirement.
+
 - **A crash no longer stalls the next launch.** After cenno quit unexpectedly,
   macOS asked "Reopen windows?" in a modal alert before the app finished
   launching. Started from the tray, cenno has no Dock icon to bring that alert
