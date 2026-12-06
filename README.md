@@ -106,7 +106,7 @@ Once installed it activates on its own whenever a task calls for asking the user
 | Param | Type | Notes |
 |---|---|---|
 | `title` | string | the question |
-| `body_md` | string | optional markdown body |
+| `body_md` | string | optional markdown body (GFM: tables, task lists, strikethrough; tables are sized for the 320–420px panel) |
 | `input.kind` | `text` · `voice_text` · `choice` · `scale` · `confirm` · `none` · `secret` | answer control |
 | `input.secret_name` | string | `secret` only: the name the credential is stored under |
 | `input.secret_format` | string | `secret` only: built-in format id to validate against (advisory) |

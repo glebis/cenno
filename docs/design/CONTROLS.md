@@ -100,6 +100,14 @@ Done stays disabled until every dimension is scored, and nothing defaults to 0
 per-column alignment (tabular numerals right-aligned), and the row/column
 caps. It is display-only and caps at 4 columns × 12 rows.
 
+`Text` notes: markdown is rendered as GFM (tables, task lists,
+strikethrough, autolinks). A markdown table is NOT the `Table` component —
+it comes in through `body_md`, has no validation caps, and must survive a
+320–420px panel: headers stay on one line in sentence case (uppercasing
+"median s" at 13px forces a second line), body cells never break a number
+mid-value, the first column wraps as the row label, and the whole table sits
+in a scroll wrapper because `overflow` is ignored on `display: table`.
+
 `DateTimeInput` notes: `enableDate`/`enableTime` map onto native
 `date`/`time`/`datetime-local` inputs (system picker UI); values are the
 input's native ISO-ish strings ("2026-06-15", "14:30",

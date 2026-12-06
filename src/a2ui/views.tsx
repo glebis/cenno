@@ -19,8 +19,10 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent,
   ReactNode,
+  TableHTMLAttributes,
 } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ImageLoadError, resolveImageUrl } from "./image";
 import type { FormatVerdict } from "../secretFormat";
@@ -51,6 +53,21 @@ function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
   );
 }
 
+/**
+ * Markdown tables are wrapped so a table wider than the panel scrolls
+ * sideways instead of bleeding past the panel's right inset. A table
+ * element cannot scroll itself (`overflow` on `display: table` is ignored),
+ * so the scroll container has to be a parent — hence the component
+ * override rather than pure CSS.
+ */
+function MarkdownTable(props: TableHTMLAttributes<HTMLTableElement>) {
+  return (
+    <div className="cenno-text__table-wrap">
+      <table {...props} />
+    </div>
+  );
+}
+
 /** Markdown text. Role maps onto the type scale (TOKENS.md). */
 export function TextView({
   markdown,
@@ -61,7 +78,12 @@ export function TextView({
 }) {
   return (
     <div className={`cenno-text cenno-text--${role}`}>
-      <ReactMarkdown components={{ a: ExternalLink }}>{markdown}</ReactMarkdown>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{ a: ExternalLink, table: MarkdownTable }}
+      >
+        {markdown}
+      </ReactMarkdown>
     </div>
   );
 }

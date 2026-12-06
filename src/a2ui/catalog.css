@@ -29,6 +29,159 @@
   margin: 0;
 }
 
+/* GFM tables inside markdown text (remark-gfm). Same hairline vocabulary as
+   TableView (.cenno-table) but scoped to rendered markdown, and tuned for a
+   narrower box: the panel is 320–420px, so a five-column benchmark table has
+   ~372px to live in. Header labels stay on one line (`white-space: nowrap`),
+   cells wrap rather than push the table wider, and the wrapper scrolls
+   sideways only when the content genuinely cannot fit. */
+.cenno-text__table-wrap {
+  margin: var(--cenno-space-2) 0;
+  overflow-x: auto;
+}
+
+.cenno-text table {
+  display: table;
+  width: 100%;
+  /* auto, not fixed: a fixed layout splits the 320–420px panel into equal
+     columns, which strangles a wide text column and pads a "1.33" one. */
+  table-layout: auto;
+  border-collapse: collapse;
+  font-size: var(--cenno-type-caption);
+  line-height: var(--cenno-font-leading-body);
+  font-variant-numeric: tabular-nums;
+}
+.cenno-text thead th {
+  text-align: start;
+  vertical-align: bottom;
+  padding: 0 var(--cenno-space-1) var(--cenno-space-1) 0;
+  font-size: var(--cenno-type-caption);
+  font-weight: 500;
+  line-height: var(--cenno-font-leading-caption);
+  /* Sentence case, no tracking, no uppercase: an agent's markdown table
+     header is DATA ("median s", "p90 s"), not a UI label. Uppercasing it at
+     13px inside a 372px column set pushes headers onto a second line and
+     makes a five-column benchmark table unreadable. Dim + 500 weight
+     separates it from the body without inflating it. */
+  white-space: nowrap;
+  color: var(--cenno-text-dim);
+  border-bottom: 1px solid color-mix(in srgb, var(--cenno-line) 55%, transparent);
+}
+
+.cenno-text tbody td {
+  text-align: start;
+  vertical-align: baseline;
+  padding: var(--cenno-space-1) var(--cenno-space-1) var(--cenno-space-1) 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cenno-line) 55%, transparent);
+  /* Numbers must never break mid-value: "120/120" wrapped to "120/12 0" in
+     a 320px panel, which reads as a different number. nowrap makes the table
+     expand past the box instead, and the wrapper scrolls it. */
+  white-space: nowrap;
+}
+
+/* The first column is the row label — it is text, so it wraps (and takes the
+   freed width) rather than pushing every number off-screen. */
+.cenno-text tbody td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cenno-text tbody tr:last-child > td {
+  border-bottom: none;
+}
+
+.cenno-text th:first-child,
+.cenno-text td:first-child {
+  padding-left: 0;
+  /* The label column gets a floor so it never collapses to three-letter
+     fragments in a 320px panel; the numbers (nowrap) keep their width and
+     the wrapper scrolls if the two together exceed the box. */
+  min-width: 6.5em;
+}
+
+.cenno-text th:last-child,
+.cenno-text td:last-child {
+  padding-right: 0;
+}
+
+/* GFM alignment markers (:--, --:, :-:) become inline `style="text-align"`
+   from remark-gfm; honour them without letting the cell drift off the
+   hairline grid. */
+.cenno-text th[align="right"],
+.cenno-text td[align="right"],
+.cenno-text th[style*="right"],
+.cenno-text td[style*="right"] {
+  text-align: end;
+}
+
+.cenno-text th[align="center"],
+.cenno-text td[align="center"],
+.cenno-text th[style*="center"],
+.cenno-text td[style*="center"] {
+  text-align: center;
+}
+
+/* Other block elements react-markdown can emit: keep the panel's rhythm
+   tight instead of falling back to UA margins. */
+.cenno-text ul,
+.cenno-text ol {
+  margin: var(--cenno-space-2) 0;
+  padding-left: var(--cenno-space-4);
+}
+
+.cenno-text li + li {
+  margin-top: var(--cenno-space-1);
+}
+
+/* GFM task lists: a read-only checkbox per item, no bullet (remark-gfm
+   renders the list items as `li.task-list-item` with a disabled input).
+   The tick stays the UA glyph but takes the text color instead of the
+   default blue accent, and aligns to the first text line. */
+.cenno-text ul.contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.cenno-text input[type="checkbox"] {
+  margin: 0 0.5em 0 0;
+  vertical-align: baseline;
+  accent-color: var(--cenno-text);
+}
+
+.cenno-text pre {
+  margin: var(--cenno-space-2) 0;
+  overflow-x: auto;
+  font-size: var(--cenno-type-caption);
+}
+
+.cenno-text code {
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+.cenno-text blockquote {
+  margin: var(--cenno-space-2) 0;
+  padding-left: var(--cenno-space-2);
+  border-left: 1px solid var(--cenno-line);
+  color: var(--cenno-text-dim);
+}
+
+.cenno-text h1,
+.cenno-text h2,
+.cenno-text h3,
+.cenno-text h4 {
+  margin: var(--cenno-space-2) 0 var(--cenno-space-1);
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cenno-text hr {
+  margin: var(--cenno-space-3) 0;
+  border: none;
+  border-top: 1px solid var(--cenno-line);
+}
+
 /* Markdown links: inherit the flow's text color (UA default blue is
    invisible on cobalt), underline with the hairline tint. */
 .cenno-text a {

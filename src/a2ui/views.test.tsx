@@ -46,6 +46,28 @@ describe("TextView", () => {
     expect(click.defaultPrevented).toBe(true);
     expect(openUrl).toHaveBeenCalledWith("https://example.com/plan");
   });
+
+  it("renders GFM pipe tables as real table elements", () => {
+    // Without remark-gfm a pipe table is emitted as literal text — the agent
+    // benchmark summary in a panel came out as one run-on paragraph of pipes.
+    const md = [
+      "| tool | ok/runs | median s |",
+      "| --- | ---: | ---: |",
+      "| agent_browser | 120/120 | 1.33 |",
+      "| ardia_cli | 120/120 | 0.72 |",
+    ].join("\n");
+    render(<TextView markdown={md} />);
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(within(table).getByText("agent_browser").tagName).toBe("TD");
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(3);
+  });
+
+  it("renders GFM task lists and strikethrough", () => {
+    render(<TextView markdown={"- [x] done\n- ~~dropped~~"} />);
+    expect(screen.getByRole("checkbox", { hidden: true })).toBeTruthy();
+    expect(screen.getByText("dropped").tagName).toBe("DEL");
+  });
 });
 
 describe("ScaleView", () => {
