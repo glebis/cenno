@@ -28,9 +28,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { MessageProcessor } from "@a2ui/web_core/v0_9";
 import { injectBasicCatalogStyles } from "@a2ui/web_core/v0_9/basic_catalog";
 import { A2uiSurface } from "@a2ui/react/v0_9";
@@ -73,6 +75,7 @@ export interface Prompt {
   muted?: boolean;
   /** Asking agent's MCP clientInfo name (server-set); shown in the header. */
   agent?: string;
+  source_session?: { provider: "codex" | "chatgpt" | "claude_desktop" };
   /**
    * Native A2UI v0.9 message array (the desugar envelope shape). When
    * present it REPLACES desugaring: the payload is fed to the processor
@@ -135,6 +138,30 @@ class SurfaceErrorBoundary extends Component<
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+function SourceSessionButton({ id, provider }: {
+  id: string;
+  provider: NonNullable<Prompt["source_session"]>["provider"];
+}) {
+  const [failed, setFailed] = useState(false);
+  const label = { codex: "Codex", chatgpt: "ChatGPT", claude_desktop: "Claude Desktop" }[provider];
+  return <button
+    type="button"
+    className="prompt-panel__mute"
+    title={failed ? `Couldn’t open ${label}. Check that the app and session are available.` : `Open original session in ${label}`}
+    aria-label={failed ? `Couldn’t open ${label}. Retry opening original session.` : `Open original session in ${label}`}
+    onClick={async () => {
+      setFailed(false);
+      try { await invoke("open_source_session", { id }); }
+      catch { setFailed(true); }
+    }}
+  >
+    {failed ? "!" : <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 4H4v8h8V9M9 3h4v4M7 9l6-6" />
+    </svg>}
+  </button>;
 }
 
 export default function PromptPanel({
@@ -346,6 +373,7 @@ export default function PromptPanel({
           <AgentMark agent={prompt.agent} />
           {prompt.agent ?? "cenno"}
         </span>
+        {prompt.source_session && <SourceSessionButton key={prompt.id} id={prompt.id} provider={prompt.source_session.provider} />}
         {onReadAloud && !onStopReading && (
           <button
             type="button"

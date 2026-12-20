@@ -28,6 +28,17 @@ describe("PromptPanel", () => {
     vi.mocked(invoke).mockClear();
   });
 
+  it("opens a supplied source only on click by prompt id", () => {
+    const onAnswer = vi.fn();
+    const { rerender } = render(<PromptPanel prompt={base} onAnswer={onAnswer} />);
+    expect(screen.queryByRole("button", { name: /open original session/i })).toBeNull();
+    rerender(<PromptPanel prompt={{ ...base, source_session: { provider: "claude_desktop" } }} onAnswer={onAnswer} />);
+    expect(invoke).not.toHaveBeenCalledWith("open_source_session", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Open original session in Claude Desktop" }));
+    expect(invoke).toHaveBeenCalledWith("open_source_session", { id: "p_1" });
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
   it("renders title and markdown body", () => {
     render(<PromptPanel prompt={base} onAnswer={() => {}} />);
     expect(screen.getByText("Check-in")).toBeTruthy();

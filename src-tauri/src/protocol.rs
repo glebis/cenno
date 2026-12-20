@@ -142,8 +142,52 @@ where
     Ok(s.map(|s| unescape_literals(&s)))
 }
 
+/// A known original conversation, explicitly supplied by the calling client.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SourceSession {
+    pub provider: SourceProvider,
+    /// Exact UUID of the original conversation, not a title or a share URL.
+    #[serde(deserialize_with = "deserialize_session_id")]
+    id: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceProvider {
+    Codex,
+    Chatgpt,
+    ClaudeDesktop,
+}
+
+fn valid_session_id(id: &str) -> bool {
+    id.len() == 36 && id.bytes().enumerate().all(|(i, b)| {
+        if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() }
+    })
+}
+
+fn deserialize_session_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let id = String::deserialize(d)?;
+    if valid_session_id(&id) { Ok(id) }
+    else { Err(serde::de::Error::custom("source_session.id must be the original conversation UUID")) }
+}
+
+impl SourceSession {
+    pub fn url(&self) -> String {
+        match self.provider {
+            SourceProvider::Codex => format!("codex://threads/{}", self.id),
+            SourceProvider::Chatgpt => format!("https://chatgpt.com/c/{}", self.id),
+            SourceProvider::ClaudeDesktop => format!("claude://claude.ai/chat/{}", self.id),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AskRequest {
+    /// Optional exact source conversation link, shown on the Mac and saved to
+    /// local history. Omit when the caller does not know the original UUID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session: Option<SourceSession>,
     #[serde(deserialize_with = "de_unescaped")]
     pub title: String,
     #[serde(default, deserialize_with = "de_unescaped")]
@@ -222,6 +266,15 @@ fn default_urgency() -> Urgency {
 pub const DEFAULT_TIMEOUT_S: u64 = 120;
 
 impl AskRequest {
+    /// Exclude desktop-only data from existing cross-device prompt delivery.
+    pub fn for_companion(&self) -> Self {
+        Self {
+            audio_uri: None,
+            source_session: None,
+            ..self.clone()
+        }
+    }
+
     /// Resolve the effective timeout: the agent's value, else the configured
     /// default, else [`DEFAULT_TIMEOUT_S`].
     pub fn timeout_secs(&self, config_default: Option<u64>) -> u64 {
@@ -423,6 +476,37 @@ pub struct ScreenContextResponse {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn original_source_session_requires_a_known_provider_and_exact_uuid() {
+        let id = "01234567-89ab-cdef-0123-456789abcdef";
+        for (provider, prefix) in [
+            ("codex", "codex://threads/"),
+            ("chatgpt", "https://chatgpt.com/c/"),
+            ("claude_desktop", "claude://claude.ai/chat/"),
+        ] {
+            let req: AskRequest = serde_json::from_value(serde_json::json!({
+                "title": "Original", "source_session": {"provider": provider, "id": id}
+            })).unwrap();
+            assert_eq!(req.source_session.unwrap().url(), format!("{prefix}{id}"));
+        }
+        let local: AskRequest = serde_json::from_value(serde_json::json!({
+            "title": "Original", "source_session": {"provider": "codex", "id": id}
+        })).unwrap();
+        assert!(local.source_session.is_some());
+        assert!(serde_json::to_value(local.for_companion()).unwrap().get("source_session").is_none());
+        let legacy: AskRequest = serde_json::from_str(r#"{"title":"old"}"#).unwrap();
+        assert!(legacy.source_session.is_none());
+        assert!(serde_json::to_value(legacy).unwrap().get("source_session").is_none());
+        for malformed in ["/tmp/doc", "new", "https://chatgpt.com/share/example", "1234", "../etc/passwords"] {
+            assert!(serde_json::from_value::<AskRequest>(serde_json::json!({
+                "title":"bad", "source_session":{"provider":"codex","id":malformed}
+            })).is_err());
+        }
+        assert!(serde_json::from_value::<AskRequest>(serde_json::json!({
+            "title":"bad", "source_session":{"provider":"other","id":id}
+        })).is_err());
+    }
+
     use super::*;
 
     #[test]

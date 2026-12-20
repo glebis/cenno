@@ -57,6 +57,7 @@ impl Db {
         // record) and for prompts without audio. Keeps the DB small and avoids
         // parking megabytes of base64 in a file the user backs up.
         let audio_path: Option<&str> = req.audio_path.as_deref();
+        let source_url = req.source_session.as_ref().map(|session| session.url());
 
         let (status, answer, via, elapsed_s): (&str, Option<String>, Option<String>, Option<f64>) =
             match outcome {
@@ -78,8 +79,8 @@ impl Db {
         self.0.lock().execute(
             "INSERT INTO prompts \
              (prompt_id, title, body_md, input_kind, flow, urgency, \
-              status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+              status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 prompt_id,
                 req.title,
@@ -95,6 +96,7 @@ impl Db {
                 resolved_at,
                 req.agent,
                 audio_path,
+                source_url,
             ],
         )?;
         Ok(())
@@ -152,7 +154,7 @@ impl Db {
     ) -> rusqlite::Result<Vec<serde_json::Value>> {
         let conn = self.0.lock();
         let sql = "SELECT id, prompt_id, title, body_md, input_kind, flow, urgency, \
-                          status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path \
+                          status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url \
                    FROM prompts \
                    WHERE (?1 IS NULL OR created_at >= ?1) \
                    ORDER BY created_at ASC, id ASC";
@@ -175,6 +177,7 @@ impl Db {
                 "resolved_at": row.get::<_, String>(12)?,
                 "agent":       row.get::<_, Option<String>>(13)?,
                 "audio_path":  row.get::<_, Option<String>>(14)?,
+                "source_url":  row.get::<_, Option<String>>(15)?,
             }))
         })?;
         rows.collect()
@@ -221,6 +224,12 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         .exists([])?;
     if !has_audio_path {
         conn.execute_batch("ALTER TABLE prompts ADD COLUMN audio_path TEXT;")?;
+    }
+    let has_source_url: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('prompts') WHERE name = 'source_url'")?
+        .exists([])?;
+    if !has_source_url {
+        conn.execute_batch("ALTER TABLE prompts ADD COLUMN source_url TEXT;")?;
     }
     Ok(())
 }
@@ -277,6 +286,22 @@ mod tests {
         let rows = db.export_rows(None).unwrap();
         assert_eq!(rows[0]["prompt_id"], "p_old");
         assert!(rows[0]["agent"].is_null());
+        assert!(rows[0]["source_url"].is_null());
+    }
+
+    #[test]
+    fn original_source_is_saved_in_local_history() {
+        let (db, _dir) = open_temp_db();
+        let id = "01234567-89ab-cdef-0123-456789abcdef";
+        let req: AskRequest = serde_json::from_value(serde_json::json!({
+            "title": "Original", "source_session": {"provider": "chatgpt", "id": id}
+        })).unwrap();
+        let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p_ref".into() };
+        db.record_prompt(&req, "p_ref", &outcome, Utc::now()).unwrap();
+        assert_eq!(
+            db.export_rows(None).unwrap()[0]["source_url"],
+            format!("https://chatgpt.com/c/{id}"),
+        );
     }
 
     #[test]

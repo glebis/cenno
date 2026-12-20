@@ -54,6 +54,7 @@ Fallback order — take the first that works:
   "urgency": "normal", // low | normal | high — how hard the panel asks for attention
   "say": "Deploy question needs you",  // short spoken line instead of reading the panel
   "muted": false,      // true = open silently regardless of urgency
+  "source_session": {"provider":"codex","id":"01234567-89ab-cdef-0123-456789abcdef"}, // optional: exact original UUID
   "audio": "/Users/me/clip.mp3",  // optional clip: absolute path or data:audio/…;base64 (mp3|wav|m4a|ogg, ≤5 MiB)
   "a2ui": [ /* rich widget payload — see references/a2ui-widgets.md */ ]
 }
@@ -64,6 +65,7 @@ Returns `{"answer": "...", "via": "text"|"choice"|"voice_text", "elapsed_s": 1.4
 - **`say`** is a phrase for the ear, not a copy of the title: the panel shows the long version, the speaker gets one short line.
 - **`urgency`** gates whether the panel speaks and how insistently it appears. Omit it for a normal question; `low` for FYI-shaped prompts; `high` only when the answer blocks the user's next action.
 - **The panel header names the asker** from the MCP client's `initialize` handshake (`clientInfo.title`, else `clientInfo.name`, trimmed to 40 chars). There is no argument for it — an `agent` field is ignored, so one agent can't speak under another's name. CLI calls show as `cenno`. Well-known clients (`claude-code`, `codex-mcp-client`) also get a small monochrome logo, matched on the exact name; the name is saved with each prompt (`agent` in `cenno export`).
+- **`source_session`** adds **Open original session** on the Mac and records the original URL in local history. Use the actual, known UUID from the current host, with provider `codex` (local Codex thread), `chatgpt` (signed-in ChatGPT conversation), or `claude_desktop` (Claude Chat, not a local Claude Code or Cowork session). Never infer it from recency, paste a public share URL, or invent an ID. Omit it if the host hasn’t provided it. Each question in `ask_sequence` can carry the same optional field.
 - **`device_hint`** (`"phone"` | `"ipad"` | `"watch"`) is a proposal the user's routing policy may ignore. Omit it unless cross-device delivery is the point.
 - **`audio`** attaches one clip for the panel to play above the question. Full rules, formats and failure modes: [Attaching audio](#attaching-audio).
 

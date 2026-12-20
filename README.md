@@ -118,11 +118,20 @@ Once installed it activates on its own whenever a task calls for asking the user
 | `urgency` | `low` · `normal` · `high` | how insistently the panel asks (and whether it speaks) |
 | `say` | string | short line spoken aloud instead of reading the panel |
 | `muted` | boolean | open silently regardless of urgency gating |
+| `source_session` | `{provider, id}` | optional original session UUID from the calling host; adds a Mac panel link |
 | `device_hint` | `phone` · `ipad` · `watch` | a *proposal* — your `~/.cenno` routing policy decides |
 | `a2ui` | array | optional rich layout ([A2UI](https://a2ui.org) v0.9 messages, validated at the boundary; see [docs/design/CONTROLS.md](docs/design/CONTROLS.md)) |
 | `audio` | string | a clip to play above the question — an absolute local path or a `data:audio/…;base64,` URI (mp3 · wav · m4a · ogg, ≤ 5 MiB) |
 
 Returns `{answer, via, elapsed_s, muted}`, or `{answered: false, prompt_id}` on timeout. `muted` is the panel's final voice state and may be absent on older frontends. A `secret` prompt returns `{stored: true, secret: {name, backend, format, hint, path}}` instead — see [Secrets](#secrets).
+
+### Open the original conversation
+
+When the caller knows the original conversation UUID, pass `source_session`, e.g.
+`{"provider":"codex","id":"01234567-89ab-cdef-0123-456789abcdef"}`.
+Supported targets are [local Codex threads](https://learn.chatgpt.com/docs/reference/commands#deep-links) (`codex`),
+signed-in ChatGPT chats (`chatgpt`), and [Claude Desktop chats](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) (`claude_desktop`).
+Cenno does not infer a thread from the caller name. Omit the field when the host cannot provide the ID. The panel link is user-initiated; it neither changes thread permissions nor creates a share link. The URL is available in local `cenno export` history as `source_url`; it is not included in companion-device messages.
 
 ### Secrets
 

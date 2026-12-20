@@ -302,11 +302,7 @@ impl CennoServer {
         // that can decrypt the result lives on this Mac, and a prompt answered on
         // a phone would have to carry the value back through CloudKit. A
         // credential is typed on the machine that stores it, or not at all.
-        let payload_for_relay = {
-            let mut lean = params.clone();
-            lean.audio_uri = None;
-            serde_json::to_string(&lean).unwrap_or_default()
-        };
+        let payload_for_relay = serde_json::to_string(&params.for_companion()).unwrap_or_default();
         let timeout_for_relay = params.timeout_secs(Some(self.default_timeout_s));
         // Resolve cross-device routing from policy + the agent's hint. A secret
         // prompt stays local regardless of what the policy or the agent asked for.

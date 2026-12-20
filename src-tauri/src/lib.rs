@@ -49,6 +49,22 @@ struct PromptEvent {
     seq: Option<SeqMeta>,
 }
 
+/// Reopen only an original session associated with a registered prompt.
+#[tauri::command]
+fn open_source_session(
+    app: tauri::AppHandle,
+    state: tauri::State<PromptRegistry>,
+    id: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = state.request(&id)
+        .and_then(|request| request.source_session)
+        .ok_or("This prompt has no source session.")?
+        .url();
+    app.opener().open_url(url, None::<&str>)
+        .map_err(|_| "Couldn’t open the original session.".into())
+}
+
 /// Cold-start race recovery: the agent's first ask can arrive (and emit the
 /// `prompt` event) before the webview has mounted its listener. The webview
 /// calls this right after registering `listen("prompt")` to pull anything
@@ -1241,6 +1257,7 @@ pub fn run() {
             mark_shown,
             keepalive,
             pending_prompts,
+            open_source_session,
             resize_panel,
             get_user_config,
             get_user_tokens,

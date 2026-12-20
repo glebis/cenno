@@ -41,6 +41,7 @@ interface PromptEvent {
     muted?: boolean;
     // MCP clientInfo name of the asking agent (set server-side), for the header.
     agent?: string;
+    source_session?: Prompt["source_session"];
     // Native A2UI payload (already vetted by src-tauri/src/a2ui_guard.rs).
     a2ui?: unknown;
     // Server-set: validated audio, already a ready-to-decode data URI.
@@ -84,6 +85,7 @@ function toPrompt({ id, request, seq }: PromptEvent): Prompt {
     say: request.say,
     muted: request.muted,
     agent: request.agent,
+    source_session: request.source_session,
     a2ui: request.a2ui,
     audio_uri: request.audio_uri,
     audio_oversize: request.audio_oversize,
