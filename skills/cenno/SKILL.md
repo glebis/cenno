@@ -65,9 +65,21 @@ Returns `{"answer": "...", "via": "text"|"choice"|"voice_text", "elapsed_s": 1.4
 - **`say`** is a phrase for the ear, not a copy of the title: the panel shows the long version, the speaker gets one short line.
 - **`urgency`** gates whether the panel speaks and how insistently it appears. Omit it for a normal question; `low` for FYI-shaped prompts; `high` only when the answer blocks the user's next action.
 - **The panel header names the asker** from the MCP client's `initialize` handshake (`clientInfo.title`, else `clientInfo.name`, trimmed to 40 chars). There is no argument for it — an `agent` field is ignored, so one agent can't speak under another's name. CLI calls show as `cenno`. Well-known clients (`claude-code`, `codex-mcp-client`) also get a small monochrome logo, matched on the exact name; the name is saved with each prompt (`agent` in `cenno export`).
-- **`source_session`** adds **Open original session** on the Mac and records the original URL in local history. Use the actual, known UUID from the current host, with provider `codex` (local Codex thread), `chatgpt` (signed-in ChatGPT conversation), or `claude_desktop` (Claude Chat, not a local Claude Code or Cowork session). Never infer it from recency, paste a public share URL, or invent an ID. Omit it if the host hasn’t provided it. Each question in `ask_sequence` can carry the same optional field.
+- **`source_session`** adds **Open original session** on the Mac and records the original URL in local history. Follow [Attach the original session](#attach-the-original-session).
 - **`device_hint`** (`"phone"` | `"ipad"` | `"watch"`) is a proposal the user's routing policy may ignore. Omit it unless cross-device delivery is the point.
 - **`audio`** attaches one clip for the panel to play above the question. Full rules, formats and failure modes: [Attaching audio](#attaching-audio).
+
+### Attach the original session
+
+Attach `source_session: {"provider":"codex","id":"<actual UUID>"}` only when both the exposed Cenno tool schema and the current host support it. For `ask_sequence`, attach it to each question whose schema accepts it, not to the sequence wrapper. If the schema does not advertise the field (including older installations and CLI fallback), omit it. Do not send a second prompt to add a missing link.
+
+| Current host | Reliable source | Provider |
+|---|---|---|
+| Local Codex thread | The thread UUID from trusted current-thread metadata or this thread's exact `codex://threads/<UUID>` link. A verified Codex hook may supply its runtime `session_id`; a parent ID is not a distinct subagent ID. | `codex` |
+| ChatGPT | The conversation UUID from trusted current-conversation metadata or the original signed-in ChatGPT conversation URL. Never use a `/share/` or scheduled-task URL. | `chatgpt` |
+| Claude Desktop Chat | The UUID of the actual Claude **Chat** conversation from trusted host metadata or its original chat link. Do not use a Claude Code or Cowork session ID here. | `claude_desktop` |
+
+If the exact source isn’t available, send the same prompt without this field. Do not scan logs, use the most recent chat, treat MCP client name as a session ID, or assume a shell variable belongs to the current host: nested agents can inherit another agent’s ID. Never reuse the example UUID.
 
 ### Input kinds
 
