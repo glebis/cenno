@@ -334,7 +334,8 @@
   justify-content: center;
   width: 18px;
   height: 18px;
-  border: 1px solid var(--cenno-line);
+  /* An unchecked mark IS its outline: control line (≥3:1 per flow), not decor. */
+  border: 1px solid var(--cenno-line-control);
   border-radius: var(--cenno-radius-pill);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
@@ -429,7 +430,8 @@
 
 .cenno-slider__input::-webkit-slider-runnable-track {
   height: 1px;
-  background: var(--cenno-line);
+  /* The track is the slider's extent: control line (≥3:1 per flow). */
+  background: var(--cenno-line-control);
 }
 
 .cenno-slider__input::-webkit-slider-thumb {
@@ -472,7 +474,8 @@
   appearance: none;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--cenno-line);
+  /* An empty field is only this underline: control line (≥3:1 per flow). */
+  border-bottom: 1px solid var(--cenno-line-control);
   border-radius: 0;
   color: var(--cenno-text);
   font-family: inherit;

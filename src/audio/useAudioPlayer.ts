@@ -53,6 +53,16 @@ export interface UseAudioPlayerOptions {
 const TICK_MS = 120;
 
 /**
+ * How long a started clip may sit on a suspended context before we call it
+ * blocked. A permitted resume flips state to "running" within a frame or two;
+ * a refused one leaves it pending forever (per spec), so we cannot await it.
+ */
+export const SUSPEND_GRACE_MS = 400;
+
+/** Within this of the end, "play" means "from the top" (e.g. after End). */
+const END_EPSILON_S = 0.05;
+
+/**
  * Decode a base64 `data:` URI into raw bytes without `fetch`: the payload is
  * already in memory and a `data:` fetch is both slower and, in some webviews,
  * subject to the same fetch rules as a network URL.
@@ -180,10 +190,23 @@ export function useAudioPlayer({
       setStatus("playing");
       setPlaying(true);
       // WKWebView may hand back a suspended context until a gesture happens.
-      // Resuming here costs nothing when already running; if it stays
-      // suspended the readout simply does not advance and the ▶ control is
-      // still there for the user to press (a real gesture).
-      void ctx.resume?.().catch(() => {});
+      // If resume is refused, nothing is audible, yet we just reported
+      // "playing" — which shows ⏸ over a frozen readout AND suspends the
+      // prompt's countdown indefinitely. So give it a short grace period and,
+      // if still suspended, fall back to not-playing at the same offset: ▶
+      // comes back, the countdown resumes, and pressing ▶ (a real gesture)
+      // retries.
+      if (ctx.state === "suspended") {
+        void ctx.resume?.().catch(() => {});
+        setTimeout(() => {
+          if (sourceRef.current !== source || ctx.state !== "suspended") return;
+          stopSource();
+          offsetRef.current = offset;
+          setCurrent(offset);
+          setStatus(offset > 0 ? "paused" : "ready");
+          setPlaying(false);
+        }, SUSPEND_GRACE_MS);
+      }
     },
     [setPlaying, stopSource],
   );
@@ -195,8 +218,12 @@ export function useAudioPlayer({
       pause();
       return;
     }
-    playFrom(offsetRef.current);
-  }, [pause, playFrom, status]);
+    // Parked at the very end (End key, or a drag to the edge while paused):
+    // playing from there would end instantly and rewind, which reads as broken.
+    playFrom(
+      offsetRef.current >= buffer.duration - END_EPSILON_S ? 0 : offsetRef.current,
+    );
+  }, [pause, playFrom]);
 
   const seek = useCallback(
     (seconds: number) => {

@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AudioPlayer, formatBytes, formatTime, seekStep } from "./AudioPlayer";
-import { dataUriToBytes } from "./useAudioPlayer";
+import { dataUriToBytes, SUSPEND_GRACE_MS } from "./useAudioPlayer";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn().mockResolvedValue(undefined),
@@ -21,6 +21,9 @@ interface FakeSource {
 
 class FakeAudioContext {
   static last: FakeAudioContext | null = null;
+  /** Set before render to model a webview that refuses to resume. */
+  static initialState: AudioContextState = "running";
+  state: AudioContextState = FakeAudioContext.initialState;
   currentTime = 0;
   destination = {};
   started: FakeSource[] = [];
@@ -128,6 +131,8 @@ describe("AudioPlayer", () => {
   afterEach(() => {
     withoutAudioContext();
     FakeAudioContext.last = null;
+    FakeAudioContext.initialState = "running";
+    vi.useRealTimers();
   });
 
   it("renders nothing when the prompt carries no audio", () => {
@@ -222,6 +227,41 @@ describe("AudioPlayer", () => {
     fireEvent.keyDown(slider, { key: "ArrowDown" });
     expect(slider.valueAsNumber).toBe(0);
     expect(fireEvent.keyDown(slider, { key: "Tab" })).toBe(true);
+  });
+
+  it("falls back to not-playing when the webview refuses to resume audio", async () => {
+    withAudioContext();
+    FakeAudioContext.initialState = "suspended";
+    const onPlayingChange = vi.fn();
+    render(<AudioPlayer dataUri={WAV} autoplay onPlayingChange={onPlayingChange} />);
+    await screen.findByLabelText("Pause audio");
+    expect(onPlayingChange).toHaveBeenLastCalledWith(true);
+    // Never resumes: after the grace period the row must stop claiming to
+    // play, or the countdown stays suspended for audio nobody hears.
+    await act(() => new Promise((r) => setTimeout(r, SUSPEND_GRACE_MS + 20)));
+    expect(onPlayingChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getByLabelText("Play audio")).toBeTruthy();
+  });
+
+  it("keeps playing when a suspended context does resume in time", async () => {
+    withAudioContext();
+    FakeAudioContext.initialState = "suspended";
+    const onPlayingChange = vi.fn();
+    render(<AudioPlayer dataUri={WAV} autoplay onPlayingChange={onPlayingChange} />);
+    await screen.findByLabelText("Pause audio");
+    FakeAudioContext.last!.state = "running";
+    await act(() => new Promise((r) => setTimeout(r, SUSPEND_GRACE_MS + 20)));
+    expect(onPlayingChange.mock.calls).toEqual([[true]]);
+    expect(screen.getByLabelText("Pause audio")).toBeTruthy();
+  });
+
+  it("plays from the top when parked at the end", async () => {
+    withAudioContext();
+    render(<AudioPlayer dataUri={WAV} autoplay={false} />);
+    await screen.findByLabelText("Play audio");
+    fireEvent.keyDown(screen.getByLabelText("Playback position"), { key: "End" });
+    fireEvent.click(screen.getByLabelText("Play audio"));
+    expect(FakeAudioContext.last!.offsets).toEqual([0]);
   });
 
   it("stops playback when the user pauses", async () => {

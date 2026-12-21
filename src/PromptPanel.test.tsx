@@ -25,7 +25,9 @@ const base: Prompt = {
 
 describe("PromptPanel", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockClear();
+    // Reset, not just clear: a test that swaps in a rejecting implementation
+    // must not leak it into the next one if it fails before restoring.
+    vi.mocked(invoke).mockReset().mockImplementation(() => Promise.resolve());
   });
 
   it("opens a supplied source only on click by prompt id", () => {
