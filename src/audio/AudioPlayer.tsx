@@ -13,7 +13,7 @@
  * Autoplay is a default, not a rule: `muted` (from the request or the panel's
  * own toggle) suppresses it, and pressing ▶ always works.
  */
-import { useMemo, type PointerEvent } from "react";
+import { useMemo, type KeyboardEvent, type PointerEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useAudioPlayer } from "./useAudioPlayer";
 
@@ -44,6 +44,17 @@ export function formatTime(seconds: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * How far one arrow-key press moves: 5 s, or a tenth of a short clip so a
+ * 1.5 s jingle is still steppable. Page keys move four times as far.
+ * The input itself keeps step="any" so pointer seeks stay continuous; native
+ * arrow handling would otherwise step by 10 ms (the old step=0.01).
+ */
+export function seekStep(duration: number): number {
+  if (!(duration > 0)) return 0;
+  return Math.min(5, duration / 10);
 }
 
 /** Same shape as the Rust side's human_size: KB below a megabyte. */
@@ -116,7 +127,7 @@ export function AudioPlayer({
             : undefined
         }
       >
-        Audio too large ({size} &gt; {max})
+        Audio too big to play here ({size}, limit {max})
       </Notice>
     );
   }
@@ -124,7 +135,7 @@ export function AudioPlayer({
   if (!dataUri) return null;
 
   if (player.status === "error") {
-    return <Notice>Couldn't decode this audio file</Notice>;
+    return <Notice>Can't play this audio. You can still answer below.</Notice>;
   }
 
   const playing = player.status === "playing";
@@ -139,6 +150,24 @@ export function AudioPlayer({
   function seekAt(event: PointerEvent<HTMLInputElement>) {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     if (width > 0) player.seek(((event.clientX - left) / width) * total);
+  }
+
+  function seekByKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (!ready) return;
+    const step = seekStep(player.duration);
+    const target = {
+      ArrowRight: player.current + step,
+      ArrowUp: player.current + step,
+      ArrowLeft: player.current - step,
+      ArrowDown: player.current - step,
+      PageUp: player.current + step * 4,
+      PageDown: player.current - step * 4,
+      Home: 0,
+      End: player.duration,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    player.seek(target);
   }
 
   return (
@@ -165,10 +194,15 @@ export function AudioPlayer({
       <input
         type="range"
         className="cenno-audio__scrub"
-        aria-label="Seek"
+        aria-label="Playback position"
+        aria-valuetext={
+          player.duration > 0
+            ? `${formatTime(player.current)} of ${formatTime(player.duration)}`
+            : undefined
+        }
         min={0}
         max={total}
-        step={0.01}
+        step="any"
         value={Math.min(player.current, total)}
         disabled={!ready}
         onPointerDown={(event) => {
@@ -181,6 +215,7 @@ export function AudioPlayer({
         onPointerMove={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) seekAt(event);
         }}
+        onKeyDown={seekByKey}
         onChange={(e) => player.seek(Number(e.currentTarget.value))}
         style={{
           ["--cenno-audio-progress" as string]: `${(Math.min(player.current, total) / total) * 100}%`,

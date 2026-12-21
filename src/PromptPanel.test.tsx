@@ -39,6 +39,37 @@ describe("PromptPanel", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
+  it("shows why opening the source failed in the panel, and clears it on retry", async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === "open_source_session" ? Promise.reject("nope") : Promise.resolve(),
+    );
+    render(<PromptPanel prompt={{ ...base, source_session: { provider: "codex" } }} onAnswer={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open original session in Codex" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Couldn’t open the session in Codex. Check that Codex is installed and signed in, then try again.",
+    );
+    vi.mocked(invoke).mockImplementation(() => Promise.resolve());
+    fireEvent.click(screen.getByRole("button", { name: "Try opening the original session in Codex again" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("button", { name: "Open original session in Codex" })).toBeTruthy();
+  });
+
+  it("puts the source button first in the right-hand group, so only it takes the auto margin", () => {
+    render(
+      <PromptPanel
+        prompt={{ ...base, muted: true, source_session: { provider: "codex" } }}
+        onAnswer={() => {}}
+        onReadAloud={() => {}}
+      />,
+    );
+    const source = screen.getByRole("button", { name: "Open original session in Codex" });
+    const read = screen.getByRole("button", { name: "Read aloud" });
+    expect(source.classList.contains("prompt-panel__source")).toBe(true);
+    // App.css zeroes the auto margin on the button that directly follows.
+    expect(source.nextElementSibling).toBe(read);
+  });
+
   it("renders title and markdown body", () => {
     render(<PromptPanel prompt={base} onAnswer={() => {}} />);
     expect(screen.getByText("Check-in")).toBeTruthy();

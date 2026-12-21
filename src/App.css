@@ -159,6 +159,15 @@ body {
   color: var(--cenno-text);
 }
 
+/* "Open original session" borrows the mute look, and with it margin-left:auto.
+   Two auto margins in one flex row split the free space between them, which
+   floated this button to the middle of the header whenever Read aloud / Stop
+   reading also showed. Only the FIRST right-hand button may push: the one
+   after it sits flush (its own right margin keeps the gap). */
+.prompt-panel__source + .prompt-panel__mute {
+  margin-left: 0;
+}
+
 /* Invisible always-grabbable drag handle over the panel's top edge (the
    data-tauri-drag-region attribute is on the element in PromptPanel.tsx).
    Sits above the title text — fine, the title is not interactive. */
@@ -181,7 +190,8 @@ body {
 }
 
 /* A credential store that failed keeps the panel up (the user retries), so
-   the reason has to be readable HERE — not only in the console. Caption type,
+   the reason has to be readable HERE — not only in the console. Also used for
+   a failed "open original session", for the same reason. Caption type,
    full-strength text: quiet but unmistakable, no invented error red. */
 .prompt-panel__secret-error {
   margin: var(--cenno-space-2) 0 0;
@@ -248,7 +258,11 @@ body {
 }
 
 /* Scrubber: a thin track with a filled portion, drawn with the range input's
-   own pseudo-elements (no extra DOM). --cenno-audio-progress is set inline. */
+   own pseudo-elements (no extra DOM). --cenno-audio-progress is set inline.
+   The unplayed part is the only cue for how long the slider is, so it uses
+   --cenno-line-control (≥3:1 on every flow, theme.css), not the decorative
+   --cenno-line; the played part and thumb are full white so the two stay
+   distinguishable even on coral, where the control line is 75% white. */
 .cenno-audio__scrub {
   flex: 1;
   min-width: 0;
@@ -266,8 +280,8 @@ body {
   border-radius: 1px;
   background: linear-gradient(
     to right,
-    currentColor 0 var(--cenno-audio-progress, 0%),
-    var(--cenno-line) var(--cenno-audio-progress, 0%) 100%
+    var(--cenno-text) 0 var(--cenno-audio-progress, 0%),
+    var(--cenno-line-control) var(--cenno-audio-progress, 0%) 100%
   );
 }
 
@@ -279,7 +293,7 @@ body {
   margin-top: -3px;
   border: 0;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--cenno-text);
 }
 
 .cenno-audio__scrub:disabled {

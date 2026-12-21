@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AudioPlayer, formatBytes, formatTime } from "./AudioPlayer";
+import { AudioPlayer, formatBytes, formatTime, seekStep } from "./AudioPlayer";
 import { dataUriToBytes } from "./useAudioPlayer";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -90,6 +90,13 @@ describe("formatTime", () => {
 });
 
 describe("formatBytes", () => {
+  it("steps 5 s on long clips and a tenth of short ones", () => {
+    expect(seekStep(107)).toBe(5);
+    expect(seekStep(1.5)).toBeCloseTo(0.15);
+    expect(seekStep(0)).toBe(0);
+    expect(seekStep(Number.NaN)).toBe(0);
+  });
+
   it("uses KB below a megabyte and MB above, matching the Rust side", () => {
     expect(formatBytes(2048)).toBe("2.0 KB");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
@@ -135,7 +142,7 @@ describe("AudioPlayer", () => {
       expect(screen.getByText("0:00 / 0:03")).toBeTruthy(),
     );
     expect(screen.getByLabelText("Play audio")).toBeTruthy();
-    expect(screen.getByLabelText("Seek")).toBeTruthy();
+    expect(screen.getByLabelText("Playback position")).toBeTruthy();
   });
 
   it("autoplays and reports playing, then reports the pause on unmount", async () => {
@@ -173,7 +180,7 @@ describe("AudioPlayer", () => {
     await screen.findByLabelText("Pause audio");
     const ctx = FakeAudioContext.last!;
     const staleEnd = ctx.started[0].onended!;
-    const slider = screen.getByLabelText("Seek") as HTMLInputElement;
+    const slider = screen.getByLabelText("Playback position") as HTMLInputElement;
     slider.getBoundingClientRect = () => new DOMRect(10, 0, 350, 24);
     slider.setPointerCapture = vi.fn();
     slider.hasPointerCapture = (id) => id === 7;
@@ -191,6 +198,30 @@ describe("AudioPlayer", () => {
     expect(ctx.started).toHaveLength(3);
     fireEvent.click(screen.getByLabelText("Play audio"));
     expect(ctx.offsets).toEqual([0, 2.5, 0.5, 1.25]);
+  });
+
+  it("steps by seconds from the keyboard and speaks the position as time", async () => {
+    withAudioContext();
+    render(<AudioPlayer dataUri={WAV} autoplay={false} />);
+    await screen.findByLabelText("Play audio");
+    const slider = screen.getByLabelText("Playback position") as HTMLInputElement;
+    expect(slider.getAttribute("aria-valuetext")).toBe("0:00 of 0:03");
+    // 3.5 s clip → a tenth of it per press, not the old 10 ms.
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider.valueAsNumber).toBeCloseTo(0.35);
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(slider.valueAsNumber).toBeCloseTo(1.75);
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider.valueAsNumber).toBe(3.5);
+    expect(slider.getAttribute("aria-valuetext")).toBe("0:03 of 0:03");
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(slider.valueAsNumber).toBeCloseTo(3.15);
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider.valueAsNumber).toBe(0);
+    // Clamped at the ends; unrelated keys fall through untouched.
+    fireEvent.keyDown(slider, { key: "ArrowDown" });
+    expect(slider.valueAsNumber).toBe(0);
+    expect(fireEvent.keyDown(slider, { key: "Tab" })).toBe(true);
   });
 
   it("stops playback when the user pauses", async () => {
@@ -246,7 +277,7 @@ describe("AudioPlayer", () => {
         oversize={{ bytes: 8 * 1024 * 1024, max: 5 * 1024 * 1024, source_path: "/tmp/big.mp3" }}
       />,
     );
-    expect(screen.getByRole("note").textContent).toContain("Audio too large");
+    expect(screen.getByRole("note").textContent).toContain("Audio too big to play here");
     expect(screen.getByRole("note").textContent).toContain("8.0 MB");
     fireEvent.click(screen.getByText("Open in Finder"));
     await waitFor(() =>
@@ -268,7 +299,7 @@ describe("AudioPlayer", () => {
     render(<AudioPlayer dataUri={WAV} autoplay />);
     await waitFor(() =>
       expect(screen.getByRole("note").textContent).toContain(
-        "Couldn't decode this audio file",
+        "Can't play this audio. You can still answer below.",
       ),
     );
     expect(screen.queryByLabelText("Play audio")).toBeNull();

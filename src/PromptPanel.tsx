@@ -140,27 +140,46 @@ class SurfaceErrorBoundary extends Component<
   }
 }
 
-function SourceSessionButton({ id, provider }: {
+const SOURCE_PROVIDER_LABEL = {
+  codex: "Codex",
+  chatgpt: "ChatGPT",
+  claude_desktop: "Claude Desktop",
+} as const;
+
+/**
+ * Opens the conversation that asked this prompt. A failure is reported up to
+ * the panel, which shows it as a caption: a reason confined to a tooltip is
+ * only readable by hovering, which a glance-and-answer panel never invites.
+ */
+function SourceSessionButton({ id, provider, failed, onResult }: {
   id: string;
   provider: NonNullable<Prompt["source_session"]>["provider"];
+  failed: boolean;
+  onResult: (error: string | null) => void;
 }) {
-  const [failed, setFailed] = useState(false);
-  const label = { codex: "Codex", chatgpt: "ChatGPT", claude_desktop: "Claude Desktop" }[provider];
+  const label = SOURCE_PROVIDER_LABEL[provider];
+  const name = failed
+    ? `Try opening the original session in ${label} again`
+    : `Open original session in ${label}`;
   return <button
     type="button"
-    className="prompt-panel__mute"
-    title={failed ? `Couldn’t open ${label}. Check that the app and session are available.` : `Open original session in ${label}`}
-    aria-label={failed ? `Couldn’t open ${label}. Retry opening original session.` : `Open original session in ${label}`}
+    // Shares the chrome-button look; __source only fixes its placement
+    // (see App.css: one auto margin per header row).
+    className="prompt-panel__mute prompt-panel__source"
+    title={name}
+    aria-label={name}
     onClick={async () => {
-      setFailed(false);
+      onResult(null);
       try { await invoke("open_source_session", { id }); }
-      catch { setFailed(true); }
+      catch {
+        onResult(`Couldn’t open the session in ${label}. Check that ${label} is installed and signed in, then try again.`);
+      }
     }}
   >
-    {failed ? "!" : <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
       strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M7 4H4v8h8V9M9 3h4v4M7 9l6-6" />
-    </svg>}
+    </svg>
   </button>;
 }
 
@@ -206,6 +225,9 @@ export default function PromptPanel({
    */
   secretError?: string | null;
 }) {
+  // Why "open original session" failed, if it did. Cleared on the next try;
+  // the panel is keyed on prompt.id, so it never leaks into another prompt.
+  const [sourceError, setSourceError] = useState<string | null>(null);
   // Refs keep the action handler (created once per prompt.id) pointed at the
   // latest props without rebuilding the processor on every render.
   const onAnswerRef = useRef(onAnswer);
@@ -373,7 +395,15 @@ export default function PromptPanel({
           <AgentMark agent={prompt.agent} />
           {prompt.agent ?? "cenno"}
         </span>
-        {prompt.source_session && <SourceSessionButton key={prompt.id} id={prompt.id} provider={prompt.source_session.provider} />}
+        {prompt.source_session && (
+          <SourceSessionButton
+            key={prompt.id}
+            id={prompt.id}
+            provider={prompt.source_session.provider}
+            failed={sourceError !== null}
+            onResult={setSourceError}
+          />
+        )}
         {onReadAloud && !onStopReading && (
           <button
             type="button"
@@ -454,6 +484,11 @@ export default function PromptPanel({
         {secretError && (
           <p className="prompt-panel__secret-error" role="alert">
             {secretError}
+          </p>
+        )}
+        {sourceError && (
+          <p className="prompt-panel__secret-error" role="alert">
+            {sourceError}
           </p>
         )}
       </div>

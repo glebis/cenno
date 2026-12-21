@@ -9,6 +9,12 @@
  * on ambient ink. Each value is the faintest white measured to pass on that
  * flow (question .76, reminder .68, ema .91, rounded up). Coral (#D63B2D)
  * passes only at full white (4.64:1), so its dim text is full white.
+ *
+ * --cenno-line-control is the boundary a control needs to be perceived (the
+ * unplayed audio track): WCAG 1.4.11 3:1 AND APCA graphic, measured per flow
+ * with `tokens contrast --level graphic` on white composited over the surface
+ * (question .65, mood .75, ema .65, reminder .60, ambient .60 — the faintest
+ * passing step of .05). --cenno-line (40%) stays for decorative rules only.
  */
 
 :root {
@@ -16,28 +22,34 @@
   --cenno-text: var(--cenno-color-text-default);
   --cenno-text-dim: var(--cenno-color-text-dim);
   --cenno-line: var(--cenno-color-line);
+  --cenno-line-control: rgb(255 255 255 / 65%);
 }
 
 [data-flow="mood"] {
+  --cenno-line-control: rgb(255 255 255 / 75%);
   --cenno-surface: var(--cenno-color-flow-mood);
   --cenno-text-dim: var(--cenno-color-text-default);
 }
 
 [data-flow="question"] {
+  --cenno-line-control: rgb(255 255 255 / 65%);
   --cenno-surface: var(--cenno-color-flow-question);
   --cenno-text-dim: rgb(255 255 255 / 80%);
 }
 
 [data-flow="ema"] {
+  --cenno-line-control: rgb(255 255 255 / 65%);
   --cenno-surface: var(--cenno-color-flow-ema);
   --cenno-text-dim: rgb(255 255 255 / 92%);
 }
 
 [data-flow="reminder"] {
+  --cenno-line-control: rgb(255 255 255 / 60%);
   --cenno-surface: var(--cenno-color-flow-reminder);
   --cenno-text-dim: rgb(255 255 255 / 75%);
 }
 
 [data-flow="ambient"] {
+  --cenno-line-control: rgb(255 255 255 / 60%);
   --cenno-surface: var(--cenno-color-flow-ambient);
 }
