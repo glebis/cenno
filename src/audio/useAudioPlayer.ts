@@ -96,8 +96,6 @@ export function useAudioPlayer({
   const offsetRef = useRef(0);
   /** `ctx.currentTime` when the current run started. */
   const startedAtRef = useRef(0);
-  /** Distinguishes a natural end from a pause/dispose stop. */
-  const naturalEndRef = useRef(false);
   const playingRef = useRef(false);
   const playingCbRef = useRef(onPlayingChange);
   playingCbRef.current = onPlayingChange;
@@ -113,7 +111,6 @@ export function useAudioPlayer({
     const source = sourceRef.current;
     sourceRef.current = null;
     if (!source) return;
-    naturalEndRef.current = false;
     source.onended = null;
     try {
       source.stop();
@@ -158,8 +155,8 @@ export function useAudioPlayer({
       source.buffer = buffer;
       source.connect(ctx.destination);
       source.onended = () => {
-        if (!naturalEndRef.current) return;
-        naturalEndRef.current = false;
+        // A queued end from the pre-seek source must not rewind its replacement.
+        if (sourceRef.current !== source) return;
         sourceRef.current = null;
         // A finished clip rewinds: the row goes back to 0:00 rather than
         // sitting at the end with a play button, which reads as stuck.
@@ -168,11 +165,9 @@ export function useAudioPlayer({
         setStatus("ready");
         setPlaying(false);
       };
-      naturalEndRef.current = true;
       try {
         source.start(0, offset);
       } catch (e) {
-        naturalEndRef.current = false;
         setError(e instanceof Error ? e.message : String(e));
         setStatus("error");
         setPlaying(false);

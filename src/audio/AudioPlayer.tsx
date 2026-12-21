@@ -13,7 +13,7 @@
  * Autoplay is a default, not a rule: `muted` (from the request or the panel's
  * own toggle) suppresses it, and pressing ▶ always works.
  */
-import { useMemo } from "react";
+import { useMemo, type PointerEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useAudioPlayer } from "./useAudioPlayer";
 
@@ -134,6 +134,13 @@ export function AudioPlayer({
   const label = playing ? "Pause audio" : "Play audio";
   const total = player.duration > 0 ? player.duration : 1;
 
+  // Handle the whole hit area, including clicks outside WebKit's thin track.
+  // Pointer capture keeps a drag working when the cursor leaves the panel.
+  function seekAt(event: PointerEvent<HTMLInputElement>) {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (width > 0) player.seek(((event.clientX - left) / width) * total);
+  }
+
   return (
     <div className="cenno-audio" data-state={player.status}>
       <button
@@ -164,6 +171,16 @@ export function AudioPlayer({
         step={0.01}
         value={Math.min(player.current, total)}
         disabled={!ready}
+        onPointerDown={(event) => {
+          if (!ready || event.button !== 0 || event.isPrimary === false) return;
+          event.preventDefault();
+          event.currentTarget.focus({ preventScroll: true });
+          event.currentTarget.setPointerCapture(event.pointerId);
+          seekAt(event);
+        }}
+        onPointerMove={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) seekAt(event);
+        }}
         onChange={(e) => player.seek(Number(e.currentTarget.value))}
         style={{
           ["--cenno-audio-progress" as string]: `${(Math.min(player.current, total) / total) * 100}%`,

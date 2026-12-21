@@ -24,6 +24,7 @@ class FakeAudioContext {
   currentTime = 0;
   destination = {};
   started: FakeSource[] = [];
+  offsets: number[] = [];
   closed = false;
   constructor() {
     FakeAudioContext.last = this;
@@ -34,7 +35,8 @@ class FakeAudioContext {
       onended: null,
       connect: () => {},
       disconnect: () => {},
-      start: () => {
+      start: (_, offset) => {
+        this.offsets.push(offset);
         this.started.push(source);
       },
       stop: () => {},
@@ -162,6 +164,33 @@ describe("AudioPlayer", () => {
       fireEvent.click(screen.getByLabelText("Play audio"));
     });
     expect(onPlayingChange).toHaveBeenCalledWith(true);
+  });
+
+  it("seeks while playing, ignores stale ends and preserves paused seeks", async () => {
+    withAudioContext();
+    const onPlayingChange = vi.fn();
+    render(<AudioPlayer dataUri={WAV} autoplay onPlayingChange={onPlayingChange} />);
+    await screen.findByLabelText("Pause audio");
+    const ctx = FakeAudioContext.last!;
+    const staleEnd = ctx.started[0].onended!;
+    const slider = screen.getByLabelText("Seek") as HTMLInputElement;
+    slider.getBoundingClientRect = () => new DOMRect(10, 0, 350, 24);
+    slider.setPointerCapture = vi.fn();
+    slider.hasPointerCapture = (id) => id === 7;
+    const pointer = { pointerId: 7, isPrimary: true, button: 0 };
+    fireEvent.pointerDown(slider, { ...pointer, clientX: 260 });
+    expect(slider.setPointerCapture).toHaveBeenCalledWith(7);
+    fireEvent.pointerMove(slider, { ...pointer, clientX: 60 });
+    fireEvent.pointerUp(slider, { ...pointer, clientX: 60 });
+    act(() => staleEnd());
+    expect(ctx.offsets).toEqual([0, 2.5, 0.5]);
+    expect(slider.valueAsNumber).toBe(0.5);
+    expect(onPlayingChange.mock.calls).toEqual([[true]]);
+    fireEvent.click(screen.getByLabelText("Pause audio"));
+    fireEvent.change(slider, { target: { value: "1.25" } });
+    expect(ctx.started).toHaveLength(3);
+    fireEvent.click(screen.getByLabelText("Play audio"));
+    expect(ctx.offsets).toEqual([0, 2.5, 0.5, 1.25]);
   });
 
   it("stops playback when the user pauses", async () => {
