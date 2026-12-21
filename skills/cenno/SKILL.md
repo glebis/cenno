@@ -71,6 +71,8 @@ Returns `{"answer": "...", "via": "text"|"choice"|"voice_text", "elapsed_s": 1.4
 
 ### Attach the original session
 
+On this Mac, the Codex `PreToolUse` hook can attach the current thread ID to local Cenno `ask_user` after the hook is reviewed and trusted. It does not cover `ask_sequence`, the CLI fallback, or other hosts. If the hook is not active and Codex does not expose a trusted current thread ID, leave the field out.
+
 Attach `source_session: {"provider":"codex","id":"<actual UUID>"}` only when both the exposed Cenno tool schema and the current host support it. For `ask_sequence`, attach it to each question whose schema accepts it, not to the sequence wrapper. If the schema does not advertise the field (including older installations and CLI fallback), omit it. Do not send a second prompt to add a missing link.
 
 | Current host | Reliable source | Provider |
