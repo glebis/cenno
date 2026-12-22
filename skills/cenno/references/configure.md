@@ -83,7 +83,7 @@ Then the two **optional** add-ons — only if the user seems interested, or aske
 }
 ```
 
-For "Let me name a flow + color", follow up for the flow name and a hex color like `#6C4DF6` — `AskUserQuestion` is easier for hex than a panel text field.
+For "Let me name a flow + color", follow up for the flow name and a hex color like `#623FE9` — `AskUserQuestion` is easier for hex than a panel text field.
 
 ### Mapping answers → files
 

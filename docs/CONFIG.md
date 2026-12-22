@@ -179,12 +179,20 @@ theme.
   "color": {
     "$type": "color",
     "flow": {
-      "mood":     { "$value": "#E85D9C" },
-      "question": { "$value": "#6C4DF6" }
+      "mood":     { "$value": "#CB4283" },
+      "question": { "$value": "#623FE9" }
     }
   }
 }
 ```
+
+Panel text is white, so a flow colour must be dark enough to carry it: aim
+for **at least 4.5:1** between white and the surface (WCAG AA). Light, bright
+hues fail even with full-white text: `#E85D9C` is 3.24:1 and `#0EA5A5` is
+3.02:1, which is why the example uses their darker versions. Dim text and
+control lines are tuned per flow for the built-in colours (`src/styles/theme.css`),
+so a lighter override weakens them first. Check a colour with any WCAG
+contrast checker against `#FFFFFF` before using it.
 
 The full token surface (names, scale, components) is documented in
 [design/TOKENS.md](design/TOKENS.md); the canonical source is
