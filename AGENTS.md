@@ -17,6 +17,7 @@ src-tauri/src/          Rust backend
   mcp.rs                MCP server (ask_user tool, stdio bridge)
   protocol.rs           prompt/answer types shared across the boundary
   bridge.rs             frontend <-> backend wiring
+  answer_context.rs     opt-in readings saved with each answer (local history only)
   db.rs                 SQLite history (~/Library/Application Support/app.cenno/cenno.db)
   tray.rs               menu-bar UI, pause/quiet-mode policy
   suppress.rs           fullscreen detection, prompt queueing/replay

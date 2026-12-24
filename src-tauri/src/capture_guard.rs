@@ -148,13 +148,11 @@ pub fn guard(
         return Err(CaptureBlocked::CaptureDisabled);
     }
 
-    if input.bundle_id.as_deref().is_some_and(|bundle| {
-        DEFAULT_DENIED_BUNDLES.contains(&bundle)
-            || policy
-                .denylist_bundles
-                .iter()
-                .any(|denied| denied == bundle)
-    }) {
+    if input
+        .bundle_id
+        .as_deref()
+        .is_some_and(|bundle| is_denied_bundle(bundle, policy))
+    {
         return Err(CaptureBlocked::DeniedBundle);
     }
 
@@ -183,6 +181,15 @@ pub fn guard(
         redaction_count,
         untrusted: true,
     })
+}
+
+/// Built-in password managers plus the user's `capture.denylist_bundles`.
+pub(crate) fn is_denied_bundle(bundle: &str, policy: &CaptureConfig) -> bool {
+    DEFAULT_DENIED_BUNDLES.contains(&bundle)
+        || policy
+            .denylist_bundles
+            .iter()
+            .any(|denied| denied == bundle)
 }
 
 fn host_matches(host: &str, rule: &str) -> bool {

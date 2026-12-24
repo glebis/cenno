@@ -6,6 +6,14 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Save context with answers (off by default).** Turn it on from the tray and
+  each answer is saved with the minutes since your last break, the app in front,
+  and whether the Mac was on battery. It asks for no extra macOS permission. The
+  readings stay in the local history and `cenno export`; the asking agent never
+  receives them. **Delete saved context…** erases them and keeps the answers.
+
 ### Fixed
 
 - **Secret storage works when cenno is launched at login.** A GUI app started by

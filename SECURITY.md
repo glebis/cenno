@@ -101,6 +101,18 @@ policy. The precise claim is: cenno processes and stores captured context
 locally, and screen capture adds no cenno network path — not that screen
 content can never leave the machine.
 
+### Context saved with answers
+
+- Off by default. When on, each answer's history row also stores minutes since
+  the last break, the front app's bundle id, and whether the Mac was on battery.
+- It is not in the `ask_user` / `ask_sequence` result or the CloudKit relay. A
+  same-user process, including an agent that can run `cenno export`, can still
+  read it from the history database.
+- Apps on the capture denylist are never recorded, and a stored secret never gets
+  context. Only the time since the last input is read, not the input itself.
+- **Delete saved context…** clears the values and compacts the database so they do
+  not remain in its free space. Backups made earlier are not affected.
+
 ### Update channel
 
 - "Check for updates…" queries GitHub releases over HTTPS and verifies

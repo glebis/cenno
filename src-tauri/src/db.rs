@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use rusqlite::{params, Connection};
 
+use crate::answer_context::AnswerContext;
 use crate::protocol::{AskRequest, AskResponse};
 
 /// Shared database handle — cheap to clone.
@@ -27,13 +28,15 @@ impl Db {
     ///
     /// `created_at` is the instant the ask started (before parking);
     /// `resolved_at` is now (after returning). Failures are NOT propagated —
-    /// callers log them and carry on.
+    /// callers log them and carry on. `context` is stored only for a real
+    /// answer: a timeout or a stored secret never gets one.
     pub fn record_prompt(
         &self,
         req: &AskRequest,
         prompt_id: &str,
         outcome: &AskResponse,
         created_at: DateTime<Utc>,
+        context: Option<&AnswerContext>,
     ) -> rusqlite::Result<()> {
         let resolved_at = Utc::now().to_rfc3339();
         let created_at_str = created_at.to_rfc3339();
@@ -76,11 +79,15 @@ impl Db {
                 AskResponse::SecretStored { .. } => ("answered", None, Some("secret".into()), None),
             };
 
+        let context: Option<String> = context
+            .filter(|_| matches!(outcome, AskResponse::Answered { .. }))
+            .and_then(|c| serde_json::to_string(c).ok());
+
         self.0.lock().execute(
             "INSERT INTO prompts \
              (prompt_id, title, body_md, input_kind, flow, urgency, \
-              status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+              status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url, context) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 prompt_id,
                 req.title,
@@ -97,9 +104,28 @@ impl Db {
                 req.agent,
                 audio_path,
                 source_url,
+                context,
             ],
         )?;
         Ok(())
+    }
+
+    /// How many answers have context saved with them.
+    pub fn count_answer_context(&self) -> rusqlite::Result<i64> {
+        self.0.lock().query_row(
+            "SELECT COUNT(*) FROM prompts WHERE context IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )
+    }
+
+    /// Erase all saved answer context, keeping the answers themselves.
+    /// VACUUM rewrites the file, because cleared values would otherwise stay
+    /// readable in SQLite's free space.
+    pub fn delete_answer_context(&self) -> rusqlite::Result<()> {
+        self.0.lock().execute_batch(
+            "UPDATE prompts SET context = NULL WHERE context IS NOT NULL; VACUUM;",
+        )
     }
 
     /// Expose the raw connection lock for integration tests that need to query
@@ -154,7 +180,7 @@ impl Db {
     ) -> rusqlite::Result<Vec<serde_json::Value>> {
         let conn = self.0.lock();
         let sql = "SELECT id, prompt_id, title, body_md, input_kind, flow, urgency, \
-                          status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url \
+                          status, answer, via, elapsed_s, created_at, resolved_at, agent, audio_path, source_url, context \
                    FROM prompts \
                    WHERE (?1 IS NULL OR created_at >= ?1) \
                    ORDER BY created_at ASC, id ASC";
@@ -178,6 +204,8 @@ impl Db {
                 "agent":       row.get::<_, Option<String>>(13)?,
                 "audio_path":  row.get::<_, Option<String>>(14)?,
                 "source_url":  row.get::<_, Option<String>>(15)?,
+                "context":     row.get::<_, Option<String>>(16)?
+                    .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok()),
             }))
         })?;
         rows.collect()
@@ -231,6 +259,14 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     if !has_source_url {
         conn.execute_batch("ALTER TABLE prompts ADD COLUMN source_url TEXT;")?;
     }
+    // Opt-in readings taken when the answer was given (answer_context.rs), as a
+    // JSON object. NULL when the feature is off and for rows without an answer.
+    let has_context: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('prompts') WHERE name = 'context'")?
+        .exists([])?;
+    if !has_context {
+        conn.execute_batch("ALTER TABLE prompts ADD COLUMN context TEXT;")?;
+    }
     Ok(())
 }
 
@@ -257,7 +293,7 @@ mod tests {
         let (db, _dir) = open_temp_db();
         let req = AskRequest { agent: Some("claude-code".into()), ..basic_req() };
         let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p_a".into() };
-        db.record_prompt(&req, "p_a", &outcome, Utc::now()).unwrap();
+        db.record_prompt(&req, "p_a", &outcome, Utc::now(), None).unwrap();
         let rows = db.export_rows(None).unwrap();
         assert_eq!(rows[0]["agent"], "claude-code");
     }
@@ -287,6 +323,49 @@ mod tests {
         assert_eq!(rows[0]["prompt_id"], "p_old");
         assert!(rows[0]["agent"].is_null());
         assert!(rows[0]["source_url"].is_null());
+        assert!(rows[0]["context"].is_null());
+    }
+
+    fn answered(answer: &str) -> AskResponse {
+        AskResponse::Answered { answer: answer.into(), via: Via::Text, elapsed_s: 1.0, muted: None }
+    }
+
+    #[test]
+    fn answer_context_is_exported_then_deleted_without_losing_the_answer() {
+        let (db, dir) = open_temp_db();
+        let context = AnswerContext {
+            minutes_since_break: Some(52),
+            front_app: Some("com.example.Unmistakable".into()),
+            on_battery: None,
+        };
+        db.record_prompt(&basic_req(), "p_c", &answered("3"), Utc::now(), Some(&context)).unwrap();
+
+        let rows = db.export_rows(None).unwrap();
+        assert_eq!(
+            rows[0]["context"],
+            serde_json::json!({"minutes_since_break": 52, "front_app": "com.example.Unmistakable"})
+        );
+        assert_eq!(db.count_answer_context().unwrap(), 1);
+
+        db.delete_answer_context().unwrap();
+        let rows = db.export_rows(None).unwrap();
+        assert!(rows[0]["context"].is_null());
+        assert_eq!(rows[0]["answer"], "3");
+        assert_eq!(db.count_answer_context().unwrap(), 0);
+        let file = std::fs::read(dir.path().join("test.db")).unwrap();
+        assert!(
+            !file.windows(12).any(|w| w == b"Unmistakable"),
+            "deleted context must not survive in the file's free space"
+        );
+    }
+
+    #[test]
+    fn a_timeout_never_gets_context() {
+        let (db, _dir) = open_temp_db();
+        let context = AnswerContext { on_battery: Some(true), ..Default::default() };
+        let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p_t".into() };
+        db.record_prompt(&basic_req(), "p_t", &outcome, Utc::now(), Some(&context)).unwrap();
+        assert!(db.export_rows(None).unwrap()[0]["context"].is_null());
     }
 
     #[test]
@@ -297,7 +376,7 @@ mod tests {
             "title": "Original", "source_session": {"provider": "chatgpt", "id": id}
         })).unwrap();
         let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p_ref".into() };
-        db.record_prompt(&req, "p_ref", &outcome, Utc::now()).unwrap();
+        db.record_prompt(&req, "p_ref", &outcome, Utc::now(), None).unwrap();
         assert_eq!(
             db.export_rows(None).unwrap()[0]["source_url"],
             format!("https://chatgpt.com/c/{id}"),
@@ -315,7 +394,7 @@ mod tests {
             elapsed_s: 3.5,
             muted: None,
         };
-        db.record_prompt(&req, "p_0", &outcome, created_at).unwrap();
+        db.record_prompt(&req, "p_0", &outcome, created_at, None).unwrap();
 
         let conn = db.0.lock();
         let (status, answer, via, elapsed_s): (String, Option<String>, Option<String>, Option<f64>) =
@@ -338,7 +417,7 @@ mod tests {
         let req = basic_req();
         let created_at = Utc::now();
         let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p_1".to_string() };
-        db.record_prompt(&req, "p_1", &outcome, created_at).unwrap();
+        db.record_prompt(&req, "p_1", &outcome, created_at, None).unwrap();
 
         let conn = db.0.lock();
         let (status, answer, via): (String, Option<String>, Option<String>) = conn
@@ -360,7 +439,7 @@ mod tests {
         let outcome = AskResponse::TimedOut { answered: false, prompt_id: "p".into() };
         for agent in [Some("claude-code"), Some("codex"), Some("claude-code"), None] {
             let req = AskRequest { agent: agent.map(str::to_string), ..basic_req() };
-            db.record_prompt(&req, "p", &outcome, Utc::now()).unwrap();
+            db.record_prompt(&req, "p", &outcome, Utc::now(), None).unwrap();
         }
         assert_eq!(db.distinct_agents().unwrap(), vec!["claude-code", "codex"]);
     }
@@ -395,7 +474,7 @@ mod tests {
             elapsed_s: 1.0,
             muted: None,
         };
-        db.record_prompt(&req, "p_2", &outcome, created_at).unwrap();
+        db.record_prompt(&req, "p_2", &outcome, created_at, None).unwrap();
 
         let conn = db.0.lock();
         let (input_kind, flow, urgency, via): (String, Option<String>, String, Option<String>) =
@@ -430,7 +509,7 @@ mod tests {
             elapsed_s: 2.0,
             muted: None,
         };
-        db.record_prompt(&req, "p_exp", &outcome, created_at).unwrap();
+        db.record_prompt(&req, "p_exp", &outcome, created_at, None).unwrap();
 
         let rows = db.export_rows(None).unwrap();
         assert_eq!(rows.len(), 1);
@@ -467,7 +546,7 @@ mod tests {
                 path: "/tmp/openai_api_key.sops.json".into(),
             },
         };
-        db.record_prompt(&req, "p_s", &outcome, Utc::now()).unwrap();
+        db.record_prompt(&req, "p_s", &outcome, Utc::now(), None).unwrap();
 
         let conn = db.0.lock();
         let (status, answer, via): (String, Option<String>, Option<String>) = conn
@@ -503,14 +582,14 @@ mod tests {
 
         // Insert row BEFORE the since boundary.
         let before = t0 - chrono::Duration::seconds(10);
-        db.record_prompt(&req, "before", &AskResponse::TimedOut { answered: false, prompt_id: "before".into() }, before).unwrap();
+        db.record_prompt(&req, "before", &AskResponse::TimedOut { answered: false, prompt_id: "before".into() }, before, None).unwrap();
 
         // Insert row AT the boundary (should be included — inclusive).
-        db.record_prompt(&req, "at", &AskResponse::Answered { answer: "y".into(), via: Via::Text, elapsed_s: 1.0, muted: None }, t0).unwrap();
+        db.record_prompt(&req, "at", &AskResponse::Answered { answer: "y".into(), via: Via::Text, elapsed_s: 1.0, muted: None }, t0, None).unwrap();
 
         // Insert row AFTER the boundary.
         let after = t0 + chrono::Duration::seconds(1);
-        db.record_prompt(&req, "after", &AskResponse::Answered { answer: "z".into(), via: Via::Text, elapsed_s: 1.0, muted: None }, after).unwrap();
+        db.record_prompt(&req, "after", &AskResponse::Answered { answer: "z".into(), via: Via::Text, elapsed_s: 1.0, muted: None }, after, None).unwrap();
 
         // since = t0: "before" excluded, "at" and "after" included.
         let rows = db.export_rows(Some(t0)).unwrap();
