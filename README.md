@@ -198,7 +198,9 @@ Payloads are validated at the boundary — an invalid one returns an actionable 
 
 ### `ask_sequence`
 
-Run several questions in one panel, advancing instantly between them — `ask_sequence({questions: [<ask_user args>…], flow?})` returns an ordered `answers` array. Progress dots auto-fill; a per-question timeout ends the run early (the `answers` array is as long as the user got). See the [`cenno` skill](skills/cenno) for a worked 3-question example.
+Run several questions in one panel, advancing instantly between them — `ask_sequence({questions: [<ask_user args>…], flow?, title?, surface?})` returns an ordered `answers` array. Progress dots auto-fill; a per-question timeout ends the run early (the `answers` array is as long as the user got). See the [`cenno` skill](skills/cenno) for a worked 3-question example.
+
+For longer, reflective interviews, `surface: "full_screen"` offers the user a full-screen flip-dot board. The panel asks first (Begin, Answer here, Later); the board never opens by itself, and Escape brings the open question back to the panel with anything already typed. Any sequence can also be taken full screen with the button in the panel header. How it is built: [docs/design/FLIPDOT.md](docs/design/FLIPDOT.md).
 
 ### `get_screen_context`
 

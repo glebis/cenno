@@ -4,94 +4,20 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import PromptPanel, { Prompt, Via } from "./PromptPanel";
 import type { SecretReceipt } from "./secretFormat";
+import { toPrompt, type PromptEvent } from "./promptEvent";
+import { InterviewNudge } from "./flipdot/InterviewNudge";
+import { takeHandover } from "./flipdot/handover";
 import { nextNotedWord } from "./notedWords";
 import { PANEL_MIN_HEIGHT } from "./panelResize";
 import {
   CONFIG_CHANGED_EVENT,
   getAgentColors,
-  getDefaults,
   getTts,
   refreshUserConfig,
 } from "./userConfig";
 import { resolvePanelColor } from "./panelColor";
 import { useTtsPlayer } from "./tts/useTtsPlayer";
 import "./App.css";
-
-// The Rust side emits the whole AskRequest as `request` (see PromptEvent in
-// src-tauri/src/lib.rs); we pick out the fields the panel renders.
-interface PromptEvent {
-  id: string;
-  request: {
-    title: string;
-    body_md: string;
-    input: {
-      kind: string;
-      secret_name?: string;
-      secret_format?: string;
-      secret_label?: string;
-    };
-    choices?: string[];
-    flow?: Prompt["flow"];
-    progress?: { step: number; total: number };
-    // Queue priority (low|normal|high). Reused by sound-out to gate voice-out.
-    urgency?: string;
-    // Optional short spoken summary for sound-out (spoken instead of the body).
-    say?: string;
-    // Voice-mute: open the panel silently; user can unmute in the chrome.
-    muted?: boolean;
-    // MCP clientInfo name of the asking agent (set server-side), for the header.
-    agent?: string;
-    source_session?: Prompt["source_session"];
-    // Native A2UI payload (already vetted by src-tauri/src/a2ui_guard.rs).
-    a2ui?: unknown;
-    // Server-set: validated audio, already a ready-to-decode data URI.
-    audio_uri?: string;
-    // Server-set: the agent's audio was refused as oversized.
-    audio_oversize?: {
-      bytes: number;
-      max: number;
-      source_path?: string | null;
-    };
-  };
-  // Seconds until the Rust side times this prompt out. Full timeout_s on a
-  // live event; partially elapsed on a prompt replayed via pending_prompts.
-  remaining_s: number;
-  // Set only for prompts emitted by an `ask_sequence` run (sibling to id/
-  // request/remaining_s on the Rust PromptEvent). Tells the panel to swap
-  // content instead of hiding between steps; absent for plain ask_user.
-  seq?: { index: number; total: number; last: boolean };
-}
-
-const FLOWS = ["mood", "question", "ema", "reminder", "ambient"] as const;
-
-function toPrompt({ id, request, seq }: PromptEvent): Prompt {
-  // Fall back to the configured default flow (~/.cenno) when the agent omits
-  // one; ignore an invalid configured value.
-  const fallbackFlow = getDefaults()?.flow;
-  const flow =
-    request.flow ??
-    (FLOWS.includes(fallbackFlow as (typeof FLOWS)[number])
-      ? (fallbackFlow as Prompt["flow"])
-      : undefined);
-  return {
-    id,
-    title: request.title,
-    body_md: request.body_md,
-    input: request.input,
-    choices: request.choices,
-    flow,
-    progress: request.progress,
-    urgency: request.urgency,
-    say: request.say,
-    muted: request.muted,
-    agent: request.agent,
-    source_session: request.source_session,
-    a2ui: request.a2ui,
-    audio_uri: request.audio_uri,
-    audio_oversize: request.audio_oversize,
-    seq,
-  };
-}
 
 /** The prompt on screen plus its auto-hide budget (see PromptEvent). */
 interface ActivePrompt {
@@ -146,8 +72,10 @@ export function draftKey(id: string): string {
 
 // Drop drafts left by previous app launches (any other session nonce) so a
 // reused prompt id can never restore stale text and old drafts don't pile up.
-// Runs once at module load — i.e. once per webview launch.
-function sweepForeignDrafts() {
+// Runs once per launch of the panel webview.
+// Called by main.tsx for the panel window only: every window loads this module,
+// and another window sweeping would delete the live panel's drafts.
+export function sweepForeignDrafts() {
   try {
     const mine = `${DRAFT_PREFIX}${DRAFT_SESSION}-`;
     const stale: string[] = [];
@@ -160,7 +88,6 @@ function sweepForeignDrafts() {
     /* storage unavailable — nothing to sweep */
   }
 }
-sweepForeignDrafts();
 
 // A draft is also fingerprinted by its prompt's content (JSON-encoded so the
 // title/body separator can't collide) — belt-and-suspenders against any id
@@ -191,6 +118,9 @@ function saveDraft(prompt: Prompt, v: string) {
 // a reused id — and is dropped) and only into an empty field (never clobber a
 // prompt the user is already typing into). Returns whether it restored.
 function restoreDraft(prompt: Prompt): boolean {
+  // Text typed on the full-screen board before the user left it.
+  const carried = takeHandover(prompt);
+  if (carried) saveDraft(prompt, carried);
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(draftKey(prompt.id));
@@ -252,6 +182,9 @@ function App() {
   // on a failed save so the user can retry). Cleared on the next attempt and
   // whenever a new prompt is installed.
   const [secretError, setSecretError] = useState<string | null>(null);
+  // The interview run whose full-screen offer the user turned down (they chose
+  // to answer in the panel), so its first question renders normally.
+  const [panelRun, setPanelRun] = useState<string | null>(null);
   // Bumped synchronously whenever a prompt is installed (live event or
   // cold-start pull). Hide timers capture the value at arm time and bail if
   // it moved: effect cleanup only clears a timer at the next React commit,
@@ -687,6 +620,28 @@ function App() {
     void advanceOrHide();
   }
 
+  // Only this click opens the full-screen board: an agent can offer it, never
+  // take the screen by itself. The question stays pending in Rust, which hands
+  // it to the interview window.
+  async function openInterview(id: string) {
+    try {
+      await invoke("interview_open", { id });
+    } catch (e) {
+      console.error("interview_open failed:", e);
+      // The run still works in the panel.
+      setPanelRun(activeRef.current?.prompt.seq?.run ?? null);
+      return;
+    }
+    hideGenerationRef.current += 1;
+    awaitingSwapRef.current = false;
+    setAnswered(false);
+    setActive(null);
+    void hideWindow();
+  }
+
+  const seq = active?.prompt.seq;
+  const offering = !!seq?.full_screen && seq.run !== panelRun;
+
   // sound-out: speak the prompt aloud when it appears, gated by urgency +
   // ~/.cenno config. Called before the early returns so hook order stays
   // stable; with no active prompt it gets null and stays silent.
@@ -696,7 +651,7 @@ function App() {
   // the agent does not get to make on the user's behalf. The panel is still
   // fully readable on screen.
   const tts = useTtsPlayer(
-    active && active.prompt.input?.kind !== "secret"
+    active && !offering && active.prompt.input?.kind !== "secret"
       ? {
           id: active.prompt.id,
           title: active.prompt.title,
@@ -738,6 +693,17 @@ function App() {
     );
   }
 
+  if (offering && seq) {
+    return (
+      <InterviewNudge
+        prompt={active.prompt}
+        onBegin={() => void openInterview(active.prompt.id)}
+        onStay={() => setPanelRun(seq.run)}
+        onLater={() => void handleDismiss(active.prompt.id)}
+      />
+    );
+  }
+
   // key={prompt.id}: a new prompt replacing the current one must remount the
   // panel so it doesn't inherit the half-typed text of the old prompt.
   return (
@@ -747,6 +713,7 @@ function App() {
       onAnswer={handleAnswer}
       secretError={secretError}
       onDismiss={handleDismiss}
+      onFullScreen={seq ? () => void openInterview(active.prompt.id) : undefined}
       onAudioPlayingChange={handleAudioPlayingChange}
       onStopReading={
         tts.speaking

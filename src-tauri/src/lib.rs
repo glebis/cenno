@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod generation;
 pub mod image;
+pub mod interview;
 pub mod mcp;
 pub mod protocol;
 pub mod registry;
@@ -24,6 +25,7 @@ pub mod voice;
 
 use tauri::{Emitter, Manager};
 
+use crate::interview::{Interviews, Route};
 use crate::protocol::{AskRequest, InputKind, SecretReceipt, SeqMeta, Via};
 use crate::registry::PromptRegistry;
 use crate::suppress::SuppressionState;
@@ -41,9 +43,9 @@ struct PromptEvent {
     /// arms its auto-hide timer from this so a stale prompt never lingers
     /// past the moment the agent already received TimedOut.
     remaining_s: u64,
-    /// Set only for prompts emitted by an `ask_sequence` run; tells the
+    /// Set only for prompts of an `ask_sequence` run; tells the
     /// frontend to swap content (not hide) between steps and to hide only
-    /// after `last`. Absent for plain `ask_user` (and replayed) prompts —
+    /// after `last`. Absent for plain `ask_user` prompts —
     /// `skip_serializing_if` keeps the single-ask wire shape byte-identical.
     #[serde(skip_serializing_if = "Option::is_none")]
     seq: Option<SeqMeta>,
@@ -70,17 +72,27 @@ fn open_source_session(
 /// calls this right after registering `listen("prompt")` to pull anything
 /// still answerable. Ordered by queue policy (urgency, then arrival).
 #[tauri::command]
-fn pending_prompts(state: tauri::State<PromptRegistry>) -> Vec<PromptEvent> {
-    state
-        .pending()
+fn pending_prompts(
+    state: tauri::State<PromptRegistry>,
+    interviews: tauri::State<Interviews>,
+) -> Vec<PromptEvent> {
+    panel_queue(&state, &interviews)
         .into_iter()
         .map(|(id, request, remaining_s)| PromptEvent {
+            seq: interviews.seq(&id),
             id,
             request,
             remaining_s,
-            seq: None,
         })
         .collect()
+}
+
+/// Pending prompts the small panel may show: none while an interview has the
+/// screen, so nothing pops up over it.
+fn panel_queue(registry: &PromptRegistry, interviews: &Interviews) -> Vec<(String, AskRequest, u64)> {
+    let mut queue = registry.pending();
+    queue.retain(|(id, _, _)| interviews.route(id) == Route::Panel);
+    queue
 }
 
 /// Clamp a webview-reported content height to the allowed panel band.
@@ -598,13 +610,14 @@ pub(crate) fn replay_pending(handle: &tauri::AppHandle, force: bool) {
         return;
     }
     let registry = handle.state::<PromptRegistry>();
-    if let Some((id, request, remaining_s)) = pick_replay(registry.pending()) {
+    let interviews = handle.state::<Interviews>();
+    if let Some((id, request, remaining_s)) = pick_replay(panel_queue(&registry, &interviews)) {
         eprintln!("cenno: replaying pending prompt {id} ({remaining_s}s left)");
         let payload = PromptEvent {
+            seq: interviews.seq(&id),
             id,
             request,
             remaining_s,
-            seq: None,
         };
         if let Err(e) = handle.emit("prompt", payload) {
             eprintln!("cenno: failed to emit replayed prompt: {e}");
@@ -806,6 +819,195 @@ fn panel_ready(app: tauri::AppHandle) {
     show_prompt_window(&app);
 }
 
+/// How long the interview window may stay invisible before the question goes
+/// back to the panel.
+const INTERVIEW_START_MS: u64 = 5000;
+
+/// Take the run that prompt `id` belongs to full screen. Only ever called from
+/// the user's click in the panel. The window stays hidden until its first
+/// question is drawn (`interview_ready`), so nothing flashes.
+#[tauri::command]
+fn interview_open(
+    app: tauri::AppHandle,
+    registry: tauri::State<PromptRegistry>,
+    interviews: tauri::State<Interviews>,
+    id: String,
+) -> Result<(), String> {
+    if !registry.pending().iter().any(|(open, _, _)| *open == id) {
+        return Err("this question is no longer open".into());
+    }
+    interviews.open(&id)?;
+    #[cfg(target_os = "macos")]
+    front_app::remember();
+    // The user is on their way: don't let the question expire meanwhile.
+    registry.mark_shown(&id);
+    registry.keepalive(&id, 60);
+    if let Err(e) = build_interview_window(&app) {
+        interviews.close();
+        return Err(format!("couldn't open the full-screen window: {e}"));
+    }
+    let interviews = interviews.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(INTERVIEW_START_MS)).await;
+        if interviews.is_stuck() {
+            eprintln!("cenno: interview window never became ready — back to the panel");
+            close_interview_window(&app);
+        }
+    });
+    Ok(())
+}
+
+fn build_interview_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let monitor = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or(app.primary_monitor()?);
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        app,
+        interview::LABEL,
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("cenno")
+    .decorations(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .accept_first_mouse(true)
+    .background_color(tauri::window::Color(0x14, 0x15, 0x17, 0xff))
+    .visible(false);
+    if let Some(m) = &monitor {
+        let scale = m.scale_factor();
+        let (at, size) = (m.position().to_logical::<f64>(scale), m.size().to_logical::<f64>(scale));
+        builder = builder.position(at.x, at.y).inner_size(size.width, size.height);
+    }
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    cover_menu_bar(&window)?;
+    if let Some(m) = &monitor {
+        window.set_position(*m.position())?;
+        window.set_size(*m.size())?;
+    }
+    Ok(())
+}
+
+/// A plain borderless window over the whole display instead of a native
+/// full-screen Space: no sliding animation, and leaving is instant.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+fn cover_menu_bar(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use tauri_nspanel::cocoa::base::{id, NO};
+    use tauri_nspanel::objc::{msg_send, sel, sel_impl};
+    // One above NSStatusWindowLevel's menu bar (24), below alerts and menus.
+    const LEVEL: i64 = 25;
+    // NSWindowCollectionBehavior MoveToActiveSpace | FullScreenAuxiliary: opens
+    // where the user is, also beside a full-screen app.
+    const BEHAVIOUR: u64 = (1 << 1) | (1 << 8);
+    let ns = window.ns_window()? as id;
+    unsafe {
+        let _: () = msg_send![ns, setLevel: LEVEL];
+        let _: () = msg_send![ns, setCollectionBehavior: BEHAVIOUR];
+        let _: () = msg_send![ns, setHasShadow: NO];
+        let _: () = msg_send![ns, setMovable: NO];
+    }
+    Ok(())
+}
+
+/// The app that was in front when the interview opened, so the keyboard can go
+/// back there. Unlike the panel, the interview window has to activate cenno.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+mod front_app {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use tauri_nspanel::cocoa::base::{id, nil};
+    use tauri_nspanel::objc::{class, msg_send, sel, sel_impl};
+
+    static PID: AtomicI32 = AtomicI32::new(0);
+
+    pub fn remember() {
+        let pid: i32 = unsafe {
+            let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let front: id = msg_send![workspace, frontmostApplication];
+            if front == nil { 0 } else { msg_send![front, processIdentifier] }
+        };
+        PID.store(pid, Ordering::Relaxed);
+    }
+
+    pub fn restore() {
+        // NSApplicationActivateIgnoringOtherApps.
+        const IGNORING_OTHER_APPS: u64 = 1 << 1;
+        let pid = PID.swap(0, Ordering::Relaxed);
+        if pid <= 0 || pid == std::process::id() as i32 {
+            return;
+        }
+        unsafe {
+            let app: id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
+            if app != nil {
+                let _: tauri_nspanel::cocoa::base::BOOL = msg_send![app, activateWithOptions: IGNORING_OTHER_APPS];
+            }
+        }
+    }
+}
+
+/// The question on the board; null when the run has nothing open.
+#[tauri::command]
+fn interview_current(
+    registry: tauri::State<PromptRegistry>,
+    interviews: tauri::State<Interviews>,
+) -> Option<PromptEvent> {
+    let (id, request, remaining_s) = registry
+        .pending()
+        .into_iter()
+        .find(|(id, _, _)| interviews.route(id) == Route::Interview)?;
+    Some(PromptEvent { seq: interviews.seq(&id), id, request, remaining_s })
+}
+
+/// The board has its first picture: show it and take the keyboard. Unlike the
+/// panel this does activate cenno, because the user just asked for it.
+#[tauri::command]
+fn interview_ready(window: tauri::WebviewWindow, interviews: tauri::State<Interviews>) {
+    if window.label() != interview::LABEL {
+        return;
+    }
+    interviews.mark_ready();
+    if let Err(e) = window.show().and_then(|()| window.set_focus()) {
+        eprintln!("cenno: failed to show the interview window: {e}");
+    }
+}
+
+#[tauri::command]
+fn interview_close(app: tauri::AppHandle) {
+    close_interview_window(&app);
+}
+
+/// The rest happens in `on_interview_closed`, whichever way the window went.
+fn close_interview_window(app: &tauri::AppHandle) {
+    match app.get_webview_window(interview::LABEL) {
+        Some(win) => {
+            if let Err(e) = win.destroy() {
+                eprintln!("cenno: failed to close the interview window: {e}");
+            }
+        }
+        None => on_interview_closed(app),
+    }
+}
+
+/// An unanswered question returns to the panel at once (the user chose to
+/// leave the board, not the question). Prompts that waited go through the
+/// usual quiet rules.
+fn on_interview_closed(app: &tauri::AppHandle) {
+    let interviews = app.state::<Interviews>();
+    // pending(), not pending_ids(): the latter keeps expired prompts too.
+    let unfinished = app
+        .state::<PromptRegistry>()
+        .pending()
+        .iter()
+        .any(|(id, _, _)| interviews.route(id) == Route::Interview);
+    if interviews.close() {
+        #[cfg(target_os = "macos")]
+        front_app::restore();
+        replay_pending(app, unfinished);
+    }
+}
+
 /// Open (or focus) the settings/about window. A normal decorated window —
 /// distinct from the `main` NSPanel — labeled `settings`. The frontend
 /// branches on the window label to render the settings UI instead of the
@@ -957,6 +1159,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION)
+                // Always placed on the panel's display when it opens.
+                .with_denylist(&[interview::LABEL])
                 .build(),
         )
         // The plugin only persists on graceful exit / window close, but this
@@ -964,6 +1168,9 @@ pub fn run() {
         // instead so a drag survives a SIGTERM. Writes are a tiny JSON file;
         // move events are rare (user repositioning the panel by hand).
         .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == interview::LABEL {
+                on_interview_closed(window.app_handle());
+            }
             if let tauri::WindowEvent::Moved(_) = event {
                 use tauri_plugin_window_state::AppHandleExt as _;
                 if let Err(e) = window
@@ -984,6 +1191,7 @@ pub fn run() {
         .setup(move |app| {
             let registry = PromptRegistry::new();
             app.manage(registry.clone());
+            app.manage(Interviews::default());
 
             // The tray icon always runs — the menu-bar presence IS the app's
             // home, regardless of how cenno was launched. Panel conversion
@@ -1196,12 +1404,20 @@ pub fn run() {
                     sock_path,
                     registry,
                     move |id, req, seq| {
+                        let interviews = handle.state::<Interviews>();
+                        interviews.note(id, seq.as_ref(), &handle.state::<PromptRegistry>().pending_ids());
+                        let route = interviews.route(id);
+                        if route == Route::Wait {
+                            eprintln!("cenno: prompt {id} waits for the open interview");
+                            return;
+                        }
                         // Display gate: paused or fullscreen ON THE PANEL'S
                         // display → no emit, no show. The prompt stays
                         // pending (registry already registered it; agent
                         // timeout contract unchanged) and replays when
                         // suppression lifts.
-                        if !should_display(&suppress_gate, db_gate.as_ref(), || fullscreen_on_panel_display(&handle)) {
+                        // An interview the user is in the middle of goes on.
+                        if route == Route::Panel && !should_display(&suppress_gate, db_gate.as_ref(), || fullscreen_on_panel_display(&handle)) {
                             eprintln!("cenno: prompt {id} suppressed (paused or fullscreen) — queued for replay");
                             return;
                         }
@@ -1217,6 +1433,12 @@ pub fn run() {
                             // None for plain ask_user; Some for ask_sequence steps.
                             seq,
                         };
+                        if route == Route::Interview {
+                            if let Err(e) = handle.emit("interview-prompt", payload) {
+                                eprintln!("cenno: failed to emit interview prompt: {e}");
+                            }
+                            return;
+                        }
                         if let Err(e) = handle.emit("prompt", payload) {
                             eprintln!("cenno: failed to emit prompt event: {e}");
                         }
@@ -1278,7 +1500,11 @@ pub fn run() {
             tts::list_audio_outputs,
             tts::tts_delete_model,
             image::load_image,
-            mark_audio_playing
+            mark_audio_playing,
+            interview_open,
+            interview_current,
+            interview_ready,
+            interview_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

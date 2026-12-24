@@ -6,6 +6,17 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Full-screen interviews on a flip-dot board.** An agent can suggest the full
+  screen for an `ask_sequence` run (`surface: "full_screen"`, with an optional
+  `title`). The panel then offers it: Begin, Answer here, or Later. Questions,
+  answers and typing are all set in turning discs. Other prompts wait until the
+  board closes, and Escape returns the open question to the panel. Any sequence
+  can also be taken full screen from the panel header.
+- **Flip-dot questions in the small panel**, off by default. Settings also has
+  the disc colour and an optional quiet clatter.
+
 ### Fixed
 
 - **Secret storage works when cenno is launched at login.** A GUI app started by

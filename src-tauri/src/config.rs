@@ -175,6 +175,19 @@ pub struct SecretsConfig {
     pub sops_binary: Option<String>,
 }
 
+/// The flip-dot board (docs/design/FLIPDOT.md).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FlipdotConfig {
+    /// Set questions on a flip-dot band in the small panel too (built-in:
+    /// false). The full-screen interview always uses the board.
+    pub panel: Option<bool>,
+    /// Painted face of the discs: "white" (built-in) or "yellow".
+    pub disc: Option<String>,
+    /// Quiet clatter as discs turn (built-in: false).
+    pub sound: Option<bool>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -201,6 +214,8 @@ pub struct Config {
     pub widgets: std::collections::HashMap<String, serde_json::Value>,
     /// Where `kind: "secret"` answers are encrypted to, and with which tools.
     pub secrets: SecretsConfig,
+    /// Flip-dot board: small-panel use, disc colour, sound.
+    pub flipdot: FlipdotConfig,
 }
 
 impl Config {
@@ -320,6 +335,16 @@ mod tests {
         assert_eq!(geo.width, 420.0);
         assert_eq!(geo.min_height, 240.0);
         assert_eq!(geo.max_height, 560.0);
+    }
+
+    #[test]
+    fn flipdot_is_optional_and_strict() {
+        let cfg: Config = serde_json::from_str("{}").unwrap();
+        assert!(cfg.flipdot.panel.is_none() && cfg.flipdot.sound.is_none());
+        let cfg: Config = serde_json::from_str(r#"{"flipdot":{"panel":true,"disc":"yellow"}}"#).unwrap();
+        assert_eq!(cfg.flipdot.panel, Some(true));
+        assert_eq!(cfg.flipdot.disc.as_deref(), Some("yellow"));
+        assert!(serde_json::from_str::<Config>(r#"{"flipdot":{"colour":"x"}}"#).is_err());
     }
 
     #[test]

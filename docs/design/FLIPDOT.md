@@ -1,0 +1,62 @@
+# The flip-dot board
+
+A second way to show questions: a wall of small discs, painted on one side, that
+turn over to form the text. It is used for full-screen interviews and,
+optionally, for the question in the small panel. Code: `src/flipdot/`,
+`src-tauri/src/interview.rs`.
+
+## Calm comes first
+
+- **An agent never takes the screen.** `surface: "full_screen"` only makes the
+  panel offer it. The window opens on the user's click.
+- **Nobody waits for an animation.** Every control works from the first frame.
+- **Only what changes moves.** The board is never blanked between questions, so
+  discs that stay the same stay still. The grain of the board is fixed for a
+  display. The cursor doesn't blink.
+- **Leaving is always possible.** Escape closes the board and the question
+  returns to the panel, with typed text. Other agents' prompts wait silently.
+- **A question doesn't expire while someone is there.** After 20 minutes without
+  input the board stops holding it open.
+- Sound is off by default. Reduce Motion swaps the picture without turning.
+
+## What makes it look real
+
+| Detail | On hardware | Here |
+| --- | --- | --- |
+| Turn | half turn in about 60–70 ms, then uneven bounces ([Hackaday, 2023](https://hackaday.com/2023/03/03/a-close-look-at-how-flip-dot-displays-really-work)) | same curve at about half speed, otherwise it is over in four frames |
+| Order | the controller writes column by column | a crisp, slightly slanted front crosses the board |
+| Disc | round, on a diagonal axle, with two bites for the coil posts | the same, with bevel, axle line and shadow |
+| Surface | matt paint, satin black back, wells in a black carrier | lit by one lamp, upper left; every disc rests at its own tiny tilt |
+| Modules | panels of 28 × 14 discs | hairline joints at that spacing |
+
+Everything is one WebGL 2 fragment shader (`renderer.ts`) that reads each disc's
+angle from a texture. The motion runs on the CPU (`motion.ts`, `board.ts`). At
+rest nothing is drawn.
+
+## Lettering
+
+Three sizes made from the public-domain X11 misc-fixed fonts by
+`scripts/flipdot/build-fonts.py`: Latin, Greek, Cyrillic, common punctuation.
+This is the one exception to the single-typeface rule in BRAND.md: a disc grid
+cannot carry SF Pro. The strips around the board still use it.
+
+## Access
+
+The picture is decorative (`aria-hidden`). Real buttons and a real text field
+lie exactly over the drawn ones, so keyboard, dictation and VoiceOver work as
+usual.
+
+## When the board steps aside
+
+Text is never shortened to fit. Questions the board can't show whole (rich A2UI
+layouts, audio, unsupported scripts, very long text) appear in the ordinary
+panel in the middle of a dark board. Credentials always do: they are never
+spelled out in discs. Without WebGL 2 the whole interview uses the panel.
+
+## The window
+
+A borderless window over the panel's display, above the menu bar, instead of a
+native full-screen Space: no sliding animation, and leaving is instant. It
+activates cenno, because the user asked for it, and hands the keyboard back to
+the previous app when it closes. If it shows nothing within five seconds, it
+closes and the question returns to the panel.

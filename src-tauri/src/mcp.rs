@@ -48,7 +48,7 @@ use chrono::Utc;
 use crate::db::Db;
 use crate::protocol::{
     AskRequest, AudioOversizeNote, Progress, ScreenContextRequest, SeqMeta,
-    SequenceRequest, SequenceResponse,
+    SequenceRequest, SequenceResponse, Surface,
 };
 use crate::registry::PromptRegistry;
 use crate::screen_context::ScreenContextServices;
@@ -401,7 +401,12 @@ impl CennoServer {
                        {stored, secret:{...}} receipt ask_user would return, never a value. \
                        Every secret question's name and format is validated BEFORE \
                        question 1 runs, so one typo fails the whole call instead of \
-                       surfacing after the user has already answered two prompts."
+                       surfacing after the user has already answered two prompts. \
+                       For a longer, reflective interview (journaling, a daily or weekly \
+                       review, self-tracking) set surface=\"full_screen\" and a short \
+                       `title`: the user is offered a calm full-screen board and may \
+                       accept, answer in the small panel, or decline. Leave it out for \
+                       quick work questions."
     )]
     async fn ask_sequence(
         &self,
@@ -410,6 +415,10 @@ impl CennoServer {
     ) -> Result<String, String> {
         let total = params.questions.len() as u32;
         let agent = caller_name(&peer);
+        let title = params.run_title()?;
+        let full_screen = params.surface == Some(Surface::FullScreen);
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let run = format!("run_{}", RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
 
         // Boundary guard: validate EVERY a2ui payload up front — before any
         // prompt is registered — so a malformed step doesn't run the earlier
@@ -462,7 +471,14 @@ impl CennoServer {
                 Arc::new(parking_lot::Mutex::new(String::new()));
             let captured_id2 = captured_id.clone();
 
-            let seq = SeqMeta { index, total, last };
+            let seq = SeqMeta {
+                index,
+                total,
+                last,
+                run: run.clone(),
+                title: title.clone(),
+                full_screen: full_screen && index == 0,
+            };
             let resp = self
                 .registry
                 .ask(question.clone(), |id, req| {

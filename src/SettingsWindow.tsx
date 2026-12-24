@@ -24,7 +24,7 @@ import {
   defaultAgentColor,
   isHexColor,
 } from "./panelColor";
-import { CONFIG_CHANGED_EVENT } from "./userConfig";
+import { CONFIG_CHANGED_EVENT, type RawFlipdotConfig } from "./userConfig";
 import "./SettingsWindow.css";
 import {
   DEFAULT_REOPEN_SHORTCUT,
@@ -59,6 +59,7 @@ interface RawConfig {
   };
   routing?: unknown;
   shortcuts?: { reopen?: string };
+  flipdot?: RawFlipdotConfig;
   widgets?: unknown;
 }
 
@@ -147,6 +148,10 @@ export default function SettingsWindow() {
   function patchDefaults(p: Partial<NonNullable<RawConfig["defaults"]>>) {
     if (!cfg) return;
     persist({ ...cfg, defaults: { ...cfg.defaults, ...p } });
+  }
+  function patchFlipdot(p: RawFlipdotConfig) {
+    if (!cfg) return;
+    persist({ ...cfg, flipdot: { ...cfg.flipdot, ...p } });
   }
   function patchShortcuts(p: Partial<NonNullable<RawConfig["shortcuts"]>>) {
     if (!cfg) return;
@@ -244,6 +249,7 @@ export default function SettingsWindow() {
             onPatchTts={patchTts}
             onPatchDefaults={patchDefaults}
             onPatchShortcuts={patchShortcuts}
+            onPatchFlipdot={patchFlipdot}
             onSetAgentColor={setAgentColor}
             onTest={testVoice}
             onToggleLaunch={toggleLaunchAtLogin}
@@ -272,6 +278,7 @@ function SettingsTab(props: {
   onPatchTts: (p: Partial<NonNullable<RawConfig["tts"]>>) => void;
   onPatchDefaults: (p: Partial<NonNullable<RawConfig["defaults"]>>) => void;
   onPatchShortcuts: (p: Partial<NonNullable<RawConfig["shortcuts"]>>) => void;
+  onPatchFlipdot: (p: RawFlipdotConfig) => void;
   onSetAgentColor: (agent: string, color: string | undefined) => void;
   onTest: () => void;
   onToggleLaunch: (v: boolean) => void;
@@ -350,6 +357,33 @@ function SettingsTab(props: {
             {props.testing ? "Speaking…" : "▶ Test voice"}
           </button>
         </div>
+      </section>
+
+      <section className="sw__section">
+        <h2>Flip-dot board</h2>
+        <p className="sw__muted">
+          Full-screen interviews are set in turning discs, like an old departure
+          board. You start them yourself, from the small panel.
+        </p>
+        <Toggle
+          label="Use the board in the small panel too"
+          checked={cfg.flipdot?.panel === true}
+          onChange={(v) => props.onPatchFlipdot({ panel: v })}
+        />
+        <Toggle
+          label="Quiet clatter as the discs turn"
+          checked={cfg.flipdot?.sound === true}
+          onChange={(v) => props.onPatchFlipdot({ sound: v })}
+        />
+        <Field label="Disc colour">
+          <select
+            value={cfg.flipdot?.disc === "yellow" ? "yellow" : "white"}
+            onChange={(e) => props.onPatchFlipdot({ disc: e.target.value })}
+          >
+            <option value="white">Warm white</option>
+            <option value="yellow">Signal yellow</option>
+          </select>
+        </Field>
       </section>
 
       <section className="sw__section">

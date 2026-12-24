@@ -39,7 +39,8 @@ import { A2uiSurface } from "@a2ui/react/v0_9";
 import { cennoCatalog } from "./a2ui/catalog";
 import { desugar, SURFACE_ID } from "./a2ui/desugar";
 import { clearImageCache } from "./a2ui/image";
-import { getAgentColors, getWidgets } from "./userConfig";
+import { getAgentColors, getFlipdot, getWidgets } from "./userConfig";
+import { PanelBoard, panelBoardFits } from "./flipdot/PanelBoard";
 import { observePanelContent } from "./panelResize";
 import { AgentMark } from "./agentLogos";
 import { resolvePanelColor, type Flow } from "./panelColor";
@@ -90,7 +91,17 @@ export interface Prompt {
    * "noted." linger) so the next step's event can swap in without a flash;
    * `last === true` (or absent) hides as usual. See handleAnswer in App.tsx.
    */
-  seq?: { index: number; total: number; last: boolean };
+  seq?: {
+    index: number;
+    total: number;
+    last: boolean;
+    /** Identifies the ask_sequence call this question belongs to. */
+    run: string;
+    /** Name of the run, chosen by the agent. */
+    title?: string;
+    /** The agent suggests the full-screen board and the user hasn't chosen yet. */
+    full_screen?: boolean;
+  };
   /**
    * Validated `data:audio/…;base64,…` URI for the panel to play (server-set by
    * the MCP layer — the frontend never resolves paths or decodes base64 from
@@ -190,6 +201,8 @@ export default function PromptPanel({
   onStopReading,
   onReadAloud,
   onAudioPlayingChange,
+  onFullScreen,
+  embedded = false,
   secretError = null,
 }: {
   prompt: Prompt;
@@ -218,6 +231,10 @@ export default function PromptPanel({
    * just keeps running.
    */
   onAudioPlayingChange?: (playing: boolean) => void;
+  /** Continue this run on the full-screen board. Present for sequences only. */
+  onFullScreen?: () => void;
+  /** Rendered inside another window: never resizes the window to its content. */
+  embedded?: boolean;
   /**
    * Failed credential store (e.g. sops unavailable, bad name). Shown inside the
    * panel because a failed secret save keeps the panel up for a retry — the
@@ -238,6 +255,13 @@ export default function PromptPanel({
   // depends on the server-declared kind, read at dispatch time.
   const promptRef = useRef(prompt);
   promptRef.current = prompt;
+
+  // Question set in flip-dots above the answer controls (opt-in). Only for
+  // plain prompts: a rich layout owns its own title.
+  const [boardFailed, setBoardFailed] = useState(false);
+  const flipdot = getFlipdot();
+  const onBoard =
+    flipdot.panel && !embedded && !boardFailed && prompt.a2ui == null && panelBoardFits(prompt.title);
 
   const { surface, fallback } = useMemo(
     () => {
@@ -296,7 +320,7 @@ export default function PromptPanel({
         return created;
       };
 
-      const desugared = () => build(desugar(prompt, getWidgets()));
+      const desugared = () => build(desugar(prompt, getWidgets(), { title: !onBoard }));
       if (prompt.a2ui == null) {
         return { surface: desugared(), fallback: null };
       }
@@ -314,7 +338,7 @@ export default function PromptPanel({
     },
     // Keyed by prompt.id: a replacing prompt rebuilds processor + surface.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [prompt.id],
+    [prompt.id, onBoard],
   );
 
   // Resolved image reads are memoised across tiles (src/a2ui/image.ts), so a
@@ -338,9 +362,9 @@ export default function PromptPanel({
   useLayoutEffect(() => {
     const root = rootRef.current;
     const content = contentRef.current;
-    if (!root || !content) return;
+    if (!root || !content || embedded) return;
     return observePanelContent(content, root);
-  }, [prompt.id]);
+  }, [prompt.id, embedded]);
 
   // Surface color: explicit per-agent override → agent's flow → per-agent
   // default → question blue (see src/panelColor.ts). The flow value also
@@ -451,6 +475,20 @@ export default function PromptPanel({
             </svg>
           </button>
         )}
+        {onFullScreen && (
+          <button
+            type="button"
+            className="prompt-panel__mute"
+            aria-label="Full screen"
+            title="Full screen"
+            onClick={onFullScreen}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+              strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5L7 9" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className="prompt-panel__dismiss"
@@ -466,6 +504,10 @@ export default function PromptPanel({
           first click lands here, and a draggable wrapper would turn a tap
           on body text into a window drag. Root + top strip cover dragging. */}
       <div ref={contentRef} className="prompt-panel__content">
+        {onBoard && (
+          <PanelBoard title={prompt.title} paint={flipdot.disc} sound={flipdot.sound && !prompt.muted}
+            onUnavailable={() => setBoardFailed(true)} />
+        )}
         {/* Audio sits above the body, below the title — the clip is part of the
             question, so it must not be buried under the answer controls. The
             component renders nothing when the prompt carries no audio. */}

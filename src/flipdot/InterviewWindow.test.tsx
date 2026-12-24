@@ -1,0 +1,110 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import InterviewWindow from "./InterviewWindow";
+
+const m = vi.hoisted(() => ({
+  listeners: {} as Record<string, (e: { payload: unknown }) => void>,
+  current: null as unknown,
+  invoke: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn((name: string, cb: (e: { payload: unknown }) => void) => {
+    m.listeners[name] = cb;
+    return Promise.resolve(() => {});
+  }),
+}));
+// jsdom has no WebGL. The board only paints; everything tested here is DOM.
+vi.mock("./FlipBoard", async (original) => ({
+  ...(await original<typeof import("./FlipBoard")>()),
+  FlipBoard: () => null,
+}));
+
+const event = (index: number, kind: string, title: string, last = false) => ({
+  id: `p_${index}`,
+  remaining_s: 60,
+  request: { title, body_md: "", input: { kind }, progress: { step: index + 1, total: 2 } },
+  seq: { index, total: 2, last, run: "run_1", title: "Evening review", full_screen: false },
+});
+const calls = (name: string) => m.invoke.mock.calls.filter(([c]) => c === name);
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  window.innerWidth = 1440;
+  window.innerHeight = 900;
+  m.invoke.mockReset().mockImplementation((c: string) =>
+    Promise.resolve(c === "interview_current" ? m.current : c === "answer_prompt" ? true : null));
+});
+afterEach(() => vi.useRealTimers());
+
+describe("InterviewWindow", () => {
+  it("appears once the first question is there and runs to the end", async () => {
+    m.current = event(0, "scale", "How focused were you?");
+    render(<InterviewWindow />);
+    await wait(0);
+    expect(calls("interview_ready")).toHaveLength(1);
+    expect(calls("mark_shown")[0][1]).toEqual({ id: "p_0" });
+
+    fireEvent.keyDown(window, { key: "5" });
+    fireEvent.keyDown(window, { key: "6" }); // a second press must not answer twice
+    await wait(400);
+    expect(calls("answer_prompt")).toEqual([["answer_prompt", { id: "p_0", answer: "5", via: "choice", muted: false }]]);
+
+    act(() => m.listeners["interview-prompt"]({ payload: event(1, "text", "What next?", true) }));
+    fireEvent.change(screen.getByRole("textbox", { name: "What next?" }), { target: { value: " Walk " } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await wait(400);
+    expect(calls("answer_prompt")[1][1]).toMatchObject({ id: "p_1", answer: "Walk", via: "text" });
+    expect(calls("interview_close")).toHaveLength(0);
+    await wait(4000);
+    expect(calls("interview_close")).toHaveLength(1);
+  });
+
+  it("Escape leaves at once and carries typed text back to the panel", async () => {
+    m.current = event(0, "text", "What next?");
+    render(<InterviewWindow />);
+    await wait(0);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "half" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(calls("interview_close")).toHaveLength(1);
+    expect(calls("answer_prompt")).toHaveLength(0);
+    expect(localStorage.getItem("cenno-handover")).toContain("half");
+  });
+
+  it("keeps the answer on screen when saving fails", async () => {
+    m.current = event(0, "confirm", "Outside?");
+    m.invoke.mockImplementation((c: string) =>
+      c === "answer_prompt" ? Promise.reject(new Error("db locked")) : Promise.resolve(c === "interview_current" ? m.current : null));
+    render(<InterviewWindow />);
+    await wait(0);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await wait(400);
+    expect(screen.getByRole("alert").textContent).toContain("db locked");
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await wait(400);
+    expect(calls("answer_prompt")).toHaveLength(2);
+  });
+
+  it("uses the ordinary panel for a credential, without resizing the window", async () => {
+    m.current = event(0, "secret", "API key");
+    render(<InterviewWindow />);
+    await wait(0);
+    expect(document.querySelector(".interview__plain .prompt-panel")).toBeTruthy();
+    expect(calls("resize_panel")).toHaveLength(0);
+  });
+
+  it("closes when there is nothing to ask, or the agent withdraws it", async () => {
+    m.current = event(0, "scale", "Q?");
+    render(<InterviewWindow />);
+    await wait(0);
+    act(() => m.listeners["dismiss-panel"]({ payload: null }));
+    await wait(500);
+    expect(calls("interview_close")).toHaveLength(0); // someone else's prompt
+    m.current = null;
+    act(() => m.listeners["dismiss-panel"]({ payload: null }));
+    await wait(500);
+    expect(calls("interview_close")).toHaveLength(1);
+  });
+});

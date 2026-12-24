@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import App, { ANSWERED_LINGER_MS, draftFingerprint, draftKey } from "./App";
 import { NOTED_WORDS } from "./notedWords";
 
@@ -125,6 +126,7 @@ async function renderApp() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.mocked(invoke).mockClear();
   mocks.hide.mockClear();
   mocks.listeners.length = 0;
   mocks.pending = [];
@@ -461,5 +463,38 @@ describe("App draft restore", () => {
     await act(async () => {});
 
     expect(window.localStorage.getItem(draftKey("p_text"))).toBeNull();
+  });
+});
+
+describe("full-screen offer", () => {
+  const offer = () => {
+    const e = seqEvent(0, 3, false, "First question?");
+    return { ...e, seq: { ...e.seq, run: "run_1", title: "Evening review", full_screen: true } };
+  };
+
+  it("asks before anything else, and opens the board only on Begin", async () => {
+    await renderApp();
+    emitPrompt(offer());
+    expect(screen.getByRole("heading", { name: "Evening review" })).toBeTruthy();
+    expect(screen.queryByText("First question?")).toBeNull();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("interview_open", expect.anything());
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Begin" })));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("interview_open", { id: "s_0" });
+    expect(mocks.hide).toHaveBeenCalled();
+  });
+
+  it("Answer here keeps the run in the panel", async () => {
+    await renderApp();
+    emitPrompt(offer());
+    fireEvent.click(screen.getByRole("button", { name: "Answer here" }));
+    expect(screen.getByText("First question?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  });
+
+  it("Later ends the run unanswered", async () => {
+    await renderApp();
+    emitPrompt(offer());
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Later" })));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("dismiss_prompt", { id: "s_0" });
   });
 });

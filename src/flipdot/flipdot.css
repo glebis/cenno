@@ -1,0 +1,113 @@
+/* Flip-dot surfaces. The board itself is drawn in renderer.ts; these rules are
+   the housing around it and the invisible controls on top. */
+
+.flipboard { display: block; line-height: 0; }
+.flipboard canvas { display: block; width: 100%; height: 100%; }
+
+.interview {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0c0d;
+  color: #d9d8d3;
+  font-family: var(--cenno-font-family-default, -apple-system, system-ui, sans-serif);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Painted sheet-metal strips holding the board. */
+.interview__strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  background: linear-gradient(#232527, #1a1c1d);
+  box-shadow: inset 0 1px #34373a, inset 0 -1px #0a0b0b;
+  font-size: var(--cenno-type-caption, 13px);
+  color: #b9b8b2;
+}
+/* The title sits left: a camera notch can cover the middle of the top strip. */
+header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
+.interview__name { color: #ecebe6; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.interview__tools { display: flex; gap: 8px; justify-content: flex-end; }
+.interview__strip button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #4a4e52;
+  border-radius: 6px;
+  background: none;
+  color: #ecebe6;
+  font: inherit;
+  cursor: pointer;
+}
+.interview__strip button:hover { background: #33373a; }
+.interview__strip button[aria-pressed="true"] { background: #ecebe6; color: #17191a; }
+.interview__strip kbd { margin-left: 6px; font: inherit; color: #a3a29c; }
+.interview__body { max-height: 40px; overflow-y: auto; line-height: 1.4; }
+.interview__hint { grid-column: 3; text-align: right; }
+
+.interview__board { position: relative; }
+
+.interview__zone {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* Focus is drawn in discs (a doubled outline); this ring is the safety net for
+   keyboard users who need more than that. */
+.interview__zone:focus-visible { outline: 2px solid #ecebe6; outline-offset: 5px; border-radius: 6px; }
+
+/* The real field: takes keys, dictation and VoiceOver. Its text is shown by
+   the board, so it stays invisible rather than hidden. */
+.interview__field {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 45%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  cursor: default;
+}
+
+.interview__spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.interview__word { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 44px; font-weight: 600; }
+
+.interview__plain {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.interview__plain .prompt-panel {
+  width: min(620px, 90vw);
+  height: auto;
+  min-height: 260px;
+  max-height: 86%;
+  border-radius: 14px;
+}
+
+/* Small panel: the board is the title band, edge to edge under the header. */
+.prompt-panel__board { margin: 4px calc(-1 * var(--cenno-space-3)) var(--cenno-space-2); }
+.prompt-panel__board-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+.nudge { display: flex; flex-direction: column; flex: 1; gap: var(--cenno-space-1); padding-top: var(--cenno-space-4); }
+.nudge h1 { margin: 0; font-size: var(--cenno-type-question-m); line-height: var(--cenno-font-leading-question-m); }
+.nudge p { margin: 0; color: var(--cenno-text-dim); }
+.nudge__row { display: flex; flex-wrap: wrap; gap: var(--cenno-space-1); margin-top: auto; }
+.nudge__row button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--cenno-line-control);
+  border-radius: var(--cenno-radius-pill);
+  background: none;
+  color: var(--cenno-text);
+  font: inherit;
+  cursor: pointer;
+}
+.nudge__row .nudge__begin, .nudge__row button:hover, .nudge__row button:focus-visible { background: var(--cenno-text); color: var(--cenno-surface); }

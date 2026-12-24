@@ -489,6 +489,51 @@ async fn suppressed_notify_skips_display_but_prompt_still_registers() {
     assert!(displayed.load(Ordering::SeqCst), "post-resume prompt must display");
 }
 
+/// `surface: "full_screen"` reaches the UI as an offer on the first question
+/// only, and one run keeps one id; a separate call gets another.
+#[tokio::test]
+async fn sequence_offers_full_screen_once_per_run() {
+    use std::sync::{Arc, Mutex};
+
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("mcp.sock");
+    let reg = PromptRegistry::new();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (seen2, reg2) = (seen.clone(), reg.clone());
+    start_socket_server(
+        sock.clone(),
+        reg.clone(),
+        move |id, _req, seq| {
+            seen2.lock().unwrap().push(seq.expect("sequence prompts carry seq"));
+            let (reg, id) = (reg2.clone(), id.to_string());
+            tokio::spawn(async move { reg.resolve(&id, "ok".into(), Via::Text, None) });
+        },
+        || {},
+        None,
+        120,
+        off_routing(),
+        default_screen_context(),
+    )
+    .await
+    .unwrap();
+
+    let questions = serde_json::json!([{"title": "a"}, {"title": "b"}]);
+    let ask = |v: serde_json::Value| {
+        let sock = sock.clone();
+        async move { cenno_lib::mcp::test_support::call_ask_sequence(&sock, v).await }
+    };
+    ask(serde_json::json!({"questions": questions, "surface": "full_screen", "title": "Evening review"}))
+        .await
+        .unwrap();
+    ask(serde_json::json!({"questions": questions})).await.unwrap();
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.iter().map(|s| s.full_screen).collect::<Vec<_>>(), [true, false, false, false]);
+    assert_eq!(seen[0].title.as_deref(), Some("Evening review"));
+    assert_eq!(seen[0].run, seen[1].run);
+    assert_ne!(seen[1].run, seen[2].run);
+}
+
 /// A secret prompt resolves through `resolve_secret`, and the value never
 /// appears in the wire response or the history row.
 ///

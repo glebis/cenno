@@ -339,17 +339,20 @@ function desugarInput(
 /**
  * Pure: AskRequest/Prompt -> A2UI v0.9 message envelope. `widgets` are the
  * custom templates from `~/.cenno/config.json`; an `input.kind` matching one
- * expands the template instead of a built-in control.
+ * expands the template instead of a built-in control. `title: false` leaves the
+ * title out, for a panel that already shows it on the flip-dot board.
  */
 export function desugar(
   req: Prompt,
   widgets: Record<string, WidgetTemplate> = {},
+  options: { title?: boolean } = {},
 ): A2uiMessages {
   const input = desugarInput(req, widgets);
   const hasBody = req.body_md !== "";
+  const hasTitle = options.title !== false;
 
   const childIds = [
-    "title",
+    ...(hasTitle ? ["title"] : []),
     ...(hasBody ? ["body"] : []),
     ...input.childIds,
     ...(req.progress ? ["dots"] : []),
@@ -362,7 +365,9 @@ export function desugar(
     // questions; question-l (44px, h1) is reserved for fullscreen surfaces
     // which don't exist yet. Visual QA (Task 9) showed h1 titles eating
     // half the 420x240 panel and clipping the input/button below.
-    { id: "title", component: "Text", variant: "h2", text: req.title },
+    ...(hasTitle
+      ? [{ id: "title", component: "Text", variant: "h2", text: req.title }]
+      : []),
     ...(hasBody
       ? [{ id: "body", component: "Text", text: req.body_md }]
       : []),
