@@ -12,7 +12,8 @@ settings:
   # Version applies to every target — frameworks use GENERATE_INFOPLIST_FILE,
   # which reads these build settings for CFBundle{ShortVersionString,Version}.
   MARKETING_VERSION: "1.0"
-  CURRENT_PROJECT_VERSION: "1"
+  # Raise this for every TestFlight upload; Apple refuses a repeated number.
+  CURRENT_PROJECT_VERSION: "2"
 
 packages:
   A2UISwift:
@@ -81,6 +82,8 @@ targets:
       path: Sources/iPhone/Info.plist
       properties:
         CFBundleDisplayName: Cenno
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         NSRemoteNotificationUsageDescription: "cenno needs notifications to deliver agent prompts."
@@ -135,6 +138,8 @@ targets:
       path: Sources/Watch/Info.plist
       properties:
         CFBundleDisplayName: Cenno
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.cenno.companion
