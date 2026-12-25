@@ -164,7 +164,8 @@ body {
    floated this button to the middle of the header whenever Read aloud / Stop
    reading also showed. Only the FIRST right-hand button may push: the one
    after it sits flush (its own right margin keeps the gap). */
-.prompt-panel__source + .prompt-panel__mute {
+.prompt-panel__source + .prompt-panel__mute,
+.prompt-panel__mute + .prompt-panel__mute {
   margin-left: 0;
 }
 

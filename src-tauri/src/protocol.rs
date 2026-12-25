@@ -403,6 +403,38 @@ pub struct SequenceRequest {
     pub questions: Vec<AskRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<Flow>,
+    /// Short name of the run, e.g. "Evening review" (at most 60 characters).
+    /// Shown with the full-screen offer and above the board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Where the run is best answered. `full_screen` suits longer, reflective
+    /// interviews: the user is offered a full-screen board and decides. It
+    /// never opens by itself. Omitted → `panel`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<Surface>,
+}
+
+/// Longest `SequenceRequest.title`, in characters.
+pub const MAX_RUN_TITLE_CHARS: usize = 60;
+
+impl SequenceRequest {
+    /// The run's name, tidied; an error when it is too long to show whole.
+    pub fn run_title(&self) -> Result<Option<String>, String> {
+        let title = self.title.as_deref().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+        let chars = title.chars().count();
+        if chars > MAX_RUN_TITLE_CHARS {
+            return Err(format!("title is {chars} characters; the limit is {MAX_RUN_TITLE_CHARS}"));
+        }
+        Ok((!title.is_empty()).then_some(title))
+    }
+}
+
+/// Where an `ask_sequence` run is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Surface {
+    Panel,
+    FullScreen,
 }
 
 /// Ordered answers for an `ask_sequence` call — one entry per question that
@@ -422,6 +454,12 @@ pub struct SeqMeta {
     pub index: u32,
     pub total: u32,
     pub last: bool,
+    /// Identifies the `ask_sequence` call this question belongs to.
+    pub run: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Offer the full-screen board before showing this question.
+    pub full_screen: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
@@ -570,6 +608,22 @@ mod tests {
         // flow omitted from the wire when None.
         let back = serde_json::to_string(&req).unwrap();
         assert!(!back.contains("flow"));
+    }
+
+    #[test]
+    fn sequence_surface_and_title() {
+        let req: SequenceRequest = serde_json::from_str(
+            r#"{"questions":[],"surface":"full_screen","title":"  Evening \n review "}"#,
+        )
+        .unwrap();
+        assert_eq!(req.surface, Some(Surface::FullScreen));
+        assert_eq!(req.run_title().unwrap().as_deref(), Some("Evening review"));
+        assert!(serde_json::from_str::<SequenceRequest>(r#"{"questions":[],"surface":"wall"}"#).is_err());
+
+        let blank: SequenceRequest = serde_json::from_str(r#"{"questions":[],"title":" "}"#).unwrap();
+        assert_eq!(blank.run_title().unwrap(), None);
+        let long = SequenceRequest { title: Some("я".repeat(61)), ..blank };
+        assert!(long.run_title().unwrap_err().contains("61"));
     }
 
     #[test]

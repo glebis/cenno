@@ -43,6 +43,14 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
     "age_recipient": null,         // explicit age1… recipient; else SOPS_AGE_RECIPIENTS, else ~/.config/sops/age/keys.txt
     "sops_binary": null            // override; default resolves sops from PATH, then Homebrew/MacPorts/Nix dirs
   },
+  "board": {
+    "full_screen": "suggested",    // which question runs are offered full screen: suggested (by the agent) | every | never
+    "style": "flip-dot",           // flip-dot | split-flap | plain (no board: the small panel, enlarged)
+    "panel": false,                // show questions on the board in the small panel too
+    "scheme": "classic",           // classic | signal | amber | phosphor | rail | paper
+    "sound": "off",                // clatter of the board: off | full-screen | everywhere (small panel too)
+    "volume": 0.5                  // loudness of the clatter, 0 to 1
+  },
   "widgets": { /* see below */ }
 }
 ```
@@ -134,6 +142,21 @@ writes the file, and `agent_colors` is read at startup).
   "codex": "#6E5A12"
 }
 ```
+
+## Full screen and mechanical boards (`board`)
+
+`full_screen` decides which question runs come with an offer to answer them
+full screen. The user starts each one with Begin; whatever the setting, the
+button in the panel header takes any run full screen. The full screen has the
+look chosen in `style`: one of the two boards, or `plain`, which shows the
+usual small panel enlarged in proportion.
+
+`panel` puts the board in the small panel too. Questions a board can't show
+whole keep ordinary text. `scheme`, `panel`, `sound` and `volume` only concern
+the boards. These settings are
+in the Settings window and apply to the next prompt. Background:
+[design/FLIPDOT.md](design/FLIPDOT.md),
+[design/SPLITFLAP.md](design/SPLITFLAP.md).
 
 ## Custom widgets (declarative)
 

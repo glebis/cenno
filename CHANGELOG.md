@@ -6,6 +6,32 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Full-screen interviews on a flip-dot board.** An agent can suggest the full
+  screen for an `ask_sequence` run (`surface: "full_screen"`, with an optional
+  `title`). The panel then offers it: Begin, Answer here, or Later. Questions,
+  answers and typing are all set in turning discs, written line by line: the
+  question first, then the answers. Other prompts wait until the
+  board closes, and Escape returns the open question to the panel. Any sequence
+  can also be taken full screen from the panel header.
+- **Split-flap letters** as a second board style, chosen in Settings: falling
+  half flaps in Latin, Greek and Cyrillic, with every answer on its own numbered
+  row, like a departure board.
+- **Six colour schemes for both boards**, chosen in Settings: classic, signal,
+  amber, phosphor, rail and paper.
+- **A plain full screen**, for those who prefer no board: the usual small panel,
+  enlarged in proportion.
+- **A board in the small panel**, off by default, and an optional quiet clatter
+  made of recorded single hits.
+- **The full screen works from the keyboard.** Arrow keys move between answers
+  and buttons. While typing, the cursor and the selection are shown on the
+  board, so selecting, copying, pasting and undoing work as usual. The strips
+  with the title and buttons appear only at the pointer.
+- **Settings for full screen and sound**: which runs are offered full screen
+  (suggested by the agent, every run, or none), the look, where the board may be
+  heard, and how loud.
+
 ### Fixed
 
 - **Secret storage works when cenno is launched at login.** A GUI app started by

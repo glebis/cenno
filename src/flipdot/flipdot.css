@@ -1,0 +1,157 @@
+/* Flip-dot surfaces. The board itself is drawn in renderer.ts; these rules are
+   the housing around it and the invisible controls on top. */
+
+.flipboard { display: block; line-height: 0; }
+.flipboard canvas { display: block; width: 100%; height: 100%; }
+
+.interview {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--board-frame);
+  color: var(--board-text);
+  font-family: var(--cenno-font-family-default, -apple-system, system-ui, sans-serif);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Strips at the top and bottom edge, there only while the pointer is on them,
+   the keyboard is in them, or dictation runs. */
+.interview__strip {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  font-size: var(--cenno-type-caption, 13px);
+  color: var(--board-dim);
+}
+/* Not quite opaque: Chromium cuts a WebGL canvas on the wrong side when
+   something opaque covers its edge. */
+.interview__strip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgb(255 255 255 / 0.025), rgb(0 0 0 / 0.12)) color-mix(in srgb, var(--board-strip) 96%, transparent);
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.08), inset 0 -1px rgb(0 0 0 / 0.5);
+}
+footer.interview__strip { inset: auto 0 0; }
+.interview__strip::before, .interview__strip > * { opacity: 0; transition: opacity 180ms ease-out; }
+.interview__strip:is(:hover, :has(:focus-visible), .interview__strip--held)::before,
+.interview__strip:is(:hover, :has(:focus-visible), .interview__strip--held) > * { opacity: 1; }
+/* A note to the question, or a problem, is never hidden. */
+.interview__strip > .interview__body { opacity: 1; justify-self: start; }
+.interview__body:not(:empty) { padding: 5px 10px; border-radius: 6px; background: var(--board-strip); }
+/* The title sits left: a camera notch can cover the middle of the top strip. */
+header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
+.interview__name { color: var(--board-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.interview__tools { display: flex; gap: 8px; justify-content: flex-end; }
+.interview__strip button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--board-line);
+  border-radius: 6px;
+  background: none;
+  color: var(--board-text);
+  font: inherit;
+  cursor: pointer;
+}
+.interview__strip button:hover { background: color-mix(in srgb, var(--board-text) 12%, transparent); }
+.interview__strip button[aria-pressed="true"] { background: var(--board-text); color: var(--board-strip); }
+.interview__strip kbd { margin-left: 6px; font: inherit; color: var(--board-dim); }
+.interview__body { max-height: 40px; overflow-y: auto; line-height: 1.4; }
+.interview__hint { grid-column: 3; text-align: right; }
+
+.interview__board { position: absolute; inset: 0; }
+
+.interview__zone {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* Focus is drawn in discs (a doubled outline); this ring is the safety net for
+   keyboard users who need more than that. */
+.interview__zone:focus-visible { outline: 2px solid var(--board-text); outline-offset: 5px; border-radius: 6px; }
+
+/* Split-flap rows don't turn for a passing pointer; a lamp lights the row. */
+.interview__zone--lit { border-radius: 6px; transition: background-color 160ms ease-out; }
+.interview__zone--lit:hover, .interview__zone--lit:focus-visible { background: var(--board-lit); }
+.interview__zone--lit:focus-visible { outline-offset: 2px; }
+
+/* The real field: takes keys, dictation and VoiceOver. Its text is shown by
+   the board, so it stays invisible rather than hidden. It is one line high and
+   sits at the drawn cursor, because macOS puts its bubbles (keyboard language,
+   accents, suggestions) beside the field's own cursor. */
+.interview__field {
+  position: absolute;
+  width: 2px;
+  padding: 0;
+  overflow: hidden;
+  white-space: pre;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  cursor: default;
+}
+
+.interview__spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.interview__word { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 44px; font-weight: 600; }
+
+/* Clear of the strips, 46px each. */
+.interview__plain {
+  position: absolute;
+  inset: 46px 0;
+  display: grid;
+  place-items: center;
+}
+.interview__enlarged .prompt-panel {
+  height: auto;
+  min-height: 240px;
+  max-height: var(--panel-max);
+  border-radius: 14px;
+}
+
+/* Never squeezed: its height tells how far the panel can be enlarged. */
+.interview__enlarged .prompt-panel__content { flex: 1 0 auto; }
+
+/* Full screen without a board: the panel's own colour from edge to edge. */
+.interview--panel {
+  --board-strip: transparent;
+  --board-frame: var(--cenno-surface);
+  --board-line: var(--cenno-line-control);
+  --board-text: var(--cenno-text);
+  --board-dim: var(--cenno-text-dim);
+}
+.interview--panel .interview__strip::before { background: none; box-shadow: none; }
+.interview--panel .interview__enlarged { animation: interview-appear 320ms ease-out; }
+@keyframes interview-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .interview--panel .interview__enlarged { animation: none; }
+}
+
+/* Small panel: the board is the title band, edge to edge under the header. */
+.prompt-panel__board { margin: 4px calc(-1 * var(--cenno-space-3)) var(--cenno-space-2); }
+.prompt-panel__board-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+.nudge { display: flex; flex-direction: column; flex: 1; gap: var(--cenno-space-1); padding-top: var(--cenno-space-4); }
+.nudge h1 { margin: 0; font-size: var(--cenno-type-question-m); line-height: var(--cenno-font-leading-question-m); }
+.nudge p { margin: 0; color: var(--cenno-text-dim); }
+.nudge__row { display: flex; flex-wrap: wrap; gap: var(--cenno-space-1); margin-top: auto; }
+.nudge__row button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--cenno-line-control);
+  border-radius: var(--cenno-radius-pill);
+  background: none;
+  color: var(--cenno-text);
+  font: inherit;
+  cursor: pointer;
+}
+.nudge__row .nudge__begin, .nudge__row button:hover, .nudge__row button:focus-visible { background: var(--cenno-text); color: var(--cenno-surface); }

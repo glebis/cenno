@@ -15,9 +15,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import {
   getAgentColors,
+  getBoard,
   getDefaults,
   loadUserConfig,
   refreshUserConfig,
+  resolveBoard,
 } from "./userConfig";
 import { resolvePanelColor } from "./panelColor";
 
@@ -43,6 +45,15 @@ describe("refreshUserConfig (settings saved → panel picks it up live)", () => 
     expect(
       resolvePanelColor({ agent: "Codex", overrides: getAgentColors() }).surface,
     ).toBe("#123456");
+  });
+
+  it("resolves board settings, falling back on anything unknown", async () => {
+    disk.config = { board: { style: "plain", sound: "full-screen", volume: 0.2, full_screen: "every" } };
+    await refreshUserConfig();
+    expect(getBoard()).toMatchObject({ style: "plain", sound: "full-screen", volume: 0.2, fullScreen: "every" });
+    expect(resolveBoard({ style: "neon", sound: "loud", volume: 7, full_screen: "always" })).toEqual({
+      style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 1, fullScreen: "suggested",
+    });
   });
 
   it("keeps the previous values when the read fails", async () => {

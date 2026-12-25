@@ -14,6 +14,7 @@
  * the invokes fail and we fall back to built-in defaults.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { schemeName, type SchemeName } from "./flipdot/schemes";
 
 /** A custom widget template — the desugar `input` shape it expands to. */
 export interface WidgetTemplate {
@@ -31,6 +32,34 @@ export interface RawTtsConfig {
   model_path?: string;
 }
 
+/** Raw `board` block from `~/.cenno/config.json`. */
+export interface RawBoardConfig {
+  style?: string;
+  panel?: boolean;
+  scheme?: string;
+  sound?: string;
+  volume?: number;
+  full_screen?: string;
+}
+
+/** Resolved settings of the mechanical boards (flip-dot, split-flap). */
+export interface BoardConfig {
+  /** "plain" has no board: full screen shows the small panel, enlarged. */
+  style: "flip-dot" | "split-flap" | "plain";
+  /** Show questions on a board in the small panel too (full screen always does). */
+  panel: boolean;
+  /** Colours of the board and the strips around it. */
+  scheme: SchemeName;
+  /** Where the board may be heard. */
+  sound: "off" | "full-screen" | "everywhere";
+  /** Loudness of the board, 0 to 1. */
+  volume: number;
+  /** Which runs are offered full screen: those an agent suggests, every one, or none. */
+  fullScreen: "suggested" | "every" | "never";
+}
+
+export const DEFAULT_VOLUME = 0.5;
+
 export interface UserConfig {
   panel?: unknown;
   defaults?: { timeout_s?: number; flow?: string };
@@ -38,6 +67,7 @@ export interface UserConfig {
   agent_colors?: Record<string, string>;
   widgets?: Record<string, WidgetTemplate>;
   tts?: RawTtsConfig;
+  board?: RawBoardConfig;
   capture?: {
     enabled?: boolean;
     passive_sampling?: boolean;
@@ -62,6 +92,7 @@ export interface ResolvedTtsConfig {
 let cachedWidgets: Record<string, WidgetTemplate> = {};
 let cachedDefaults: UserConfig["defaults"] = {};
 let cachedAgentColors: Record<string, string> = {};
+let cachedBoard: BoardConfig = resolveBoard(undefined);
 // Opt-in, default off; default threshold "high" so only High-urgency speaks.
 let cachedTts: ResolvedTtsConfig = { enabled: false, minUrgency: "high", engine: "system" };
 
@@ -74,6 +105,9 @@ export function getDefaults(): UserConfig["defaults"] {
 /** Explicit per-agent surface overrides from `~/.cenno/config.json`. */
 export function getAgentColors(): Record<string, string> {
   return cachedAgentColors;
+}
+export function getBoard(): BoardConfig {
+  return cachedBoard;
 }
 export function getTts(): ResolvedTtsConfig {
   return cachedTts;
@@ -96,6 +130,17 @@ export async function readFreshTts(): Promise<ResolvedTtsConfig> {
     /* not in Tauri, or command missing → keep the cached value */
   }
   return cachedTts;
+}
+
+export function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
+  return {
+    style: raw?.style === "split-flap" || raw?.style === "plain" ? raw.style : "flip-dot",
+    panel: raw?.panel === true,
+    scheme: schemeName(raw?.scheme),
+    sound: raw?.sound === "full-screen" || raw?.sound === "everywhere" ? raw.sound : "off",
+    volume: typeof raw?.volume === "number" ? Math.min(1, Math.max(0, raw.volume)) : DEFAULT_VOLUME,
+    fullScreen: raw?.full_screen === "every" || raw?.full_screen === "never" ? raw.full_screen : "suggested",
+  };
 }
 
 function resolveTts(raw: RawTtsConfig | undefined): ResolvedTtsConfig {
@@ -173,6 +218,7 @@ export async function refreshUserConfig(): Promise<void> {
     const config = await invoke<UserConfig>("read_config_file");
     cachedDefaults = config.defaults ?? {};
     cachedAgentColors = config.agent_colors ?? {};
+    cachedBoard = resolveBoard(config.board);
   } catch {
     /* keep the previous values */
   }
@@ -187,6 +233,7 @@ export async function loadUserConfig(): Promise<void> {
     cachedWidgets = config.widgets ?? {};
     cachedDefaults = config.defaults ?? {};
     cachedAgentColors = config.agent_colors ?? {};
+    cachedBoard = resolveBoard(config.board);
     cachedTts = resolveTts(config.tts);
   } catch {
     /* not in Tauri, or command missing → built-in defaults */

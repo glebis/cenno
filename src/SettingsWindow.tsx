@@ -24,7 +24,9 @@ import {
   defaultAgentColor,
   isHexColor,
 } from "./panelColor";
-import { CONFIG_CHANGED_EVENT } from "./userConfig";
+import { SCHEMES } from "./flipdot/schemes";
+import { playSample } from "./flipdot/sound";
+import { CONFIG_CHANGED_EVENT, resolveBoard, type BoardConfig, type RawBoardConfig } from "./userConfig";
 import "./SettingsWindow.css";
 import {
   DEFAULT_REOPEN_SHORTCUT,
@@ -59,6 +61,7 @@ interface RawConfig {
   };
   routing?: unknown;
   shortcuts?: { reopen?: string };
+  board?: RawBoardConfig;
   widgets?: unknown;
 }
 
@@ -147,6 +150,10 @@ export default function SettingsWindow() {
   function patchDefaults(p: Partial<NonNullable<RawConfig["defaults"]>>) {
     if (!cfg) return;
     persist({ ...cfg, defaults: { ...cfg.defaults, ...p } });
+  }
+  function patchBoard(p: RawBoardConfig) {
+    if (!cfg) return;
+    persist({ ...cfg, board: { ...cfg.board, ...p } });
   }
   function patchShortcuts(p: Partial<NonNullable<RawConfig["shortcuts"]>>) {
     if (!cfg) return;
@@ -244,6 +251,7 @@ export default function SettingsWindow() {
             onPatchTts={patchTts}
             onPatchDefaults={patchDefaults}
             onPatchShortcuts={patchShortcuts}
+            onPatchBoard={patchBoard}
             onSetAgentColor={setAgentColor}
             onTest={testVoice}
             onToggleLaunch={toggleLaunchAtLogin}
@@ -272,6 +280,7 @@ function SettingsTab(props: {
   onPatchTts: (p: Partial<NonNullable<RawConfig["tts"]>>) => void;
   onPatchDefaults: (p: Partial<NonNullable<RawConfig["defaults"]>>) => void;
   onPatchShortcuts: (p: Partial<NonNullable<RawConfig["shortcuts"]>>) => void;
+  onPatchBoard: (p: RawBoardConfig) => void;
   onSetAgentColor: (agent: string, color: string | undefined) => void;
   onTest: () => void;
   onToggleLaunch: (v: boolean) => void;
@@ -279,6 +288,7 @@ function SettingsTab(props: {
 }) {
   const { cfg, tts, engine } = props;
   if (!cfg) return <p className="sw__muted">Loading…</p>;
+  const board = resolveBoard(cfg.board);
   const enabled = tts.enabled === true;
   const reopenShortcut = cfg.shortcuts?.reopen ?? "";
 
@@ -350,6 +360,52 @@ function SettingsTab(props: {
             {props.testing ? "Speaking…" : "▶ Test voice"}
           </button>
         </div>
+      </section>
+
+      <section className="sw__section">
+        <h2>Full screen and boards</h2>
+        <p className="sw__muted">
+          Question runs can be answered full screen. You always start that
+          yourself, from the small panel.
+        </p>
+        <Field label="Offer full screen">
+          <select value={board.fullScreen} onChange={(e) => props.onPatchBoard({ full_screen: e.target.value })}>
+            <option value="suggested">When the agent suggests it</option>
+            <option value="every">For every run of questions</option>
+            <option value="never">Never, only with the button in the panel</option>
+          </select>
+        </Field>
+        <Field label="Look">
+          <select value={board.style} onChange={(e) => props.onPatchBoard({ style: e.target.value })}>
+            <option value="flip-dot">Flip-dot: turning discs</option>
+            <option value="split-flap">Split-flap: falling letters</option>
+            <option value="plain">Plain: the small panel, enlarged</option>
+          </select>
+        </Field>
+        {board.style !== "plain" && (
+          <>
+            <Field label="Colours">
+              <select value={board.scheme} onChange={(e) => props.onPatchBoard({ scheme: e.target.value })}>
+                {Object.entries(SCHEMES).map(([name, s]) => (
+                  <option key={name} value={name}>{s.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Sound of the board">
+              <select value={board.sound} onChange={(e) => props.onPatchBoard({ sound: e.target.value })}>
+                <option value="off">Off</option>
+                <option value="full-screen">In full screen only</option>
+                <option value="everywhere">In full screen and the small panel</option>
+              </select>
+            </Field>
+            {board.sound !== "off" && <BoardVolume board={board} onChange={(volume) => props.onPatchBoard({ volume })} />}
+            <Toggle
+              label="Use the board in the small panel too"
+              checked={board.panel}
+              onChange={(v) => props.onPatchBoard({ panel: v })}
+            />
+          </>
+        )}
       </section>
 
       <section className="sw__section">
@@ -765,6 +821,36 @@ function CennoMark() {
       />
       <circle cx="11" cy="16.25" r="2.75" fill="currentColor" />
     </svg>
+  );
+}
+
+/** Loudness of the board. Letting go of the slider saves it and plays a line. */
+function BoardVolume({ board, onChange }: { board: BoardConfig; onChange: (volume: number) => void }) {
+  const [volume, setVolume] = useState(board.volume);
+  const listen = () => playSample(volume, board.style === "split-flap" ? "flap" : "disc");
+  const commit = () => {
+    if (volume === board.volume) return;
+    onChange(volume);
+    listen();
+  };
+  return (
+    <>
+      <Field label={`Volume: ${Math.round(volume * 100)}%`}>
+        <input
+          type="range"
+          aria-label="Volume of the board"
+          min={0.05}
+          max={1}
+          step={0.05}
+          value={volume}
+          onChange={(e) => setVolume(Number(e.target.value))}
+          onPointerUp={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+        />
+      </Field>
+      <p><button type="button" className="sw__btn" onClick={listen}>▶ Listen</button></p>
+    </>
   );
 }
 
