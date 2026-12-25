@@ -1317,6 +1317,8 @@ const panels = [
       .fs-stage { display: flex; align-items: flex-end; margin-top: var(--cenno-space-4); }
       .fs-stage img {
         display: block; flex: 0 1 auto; min-width: 0; height: auto;
+        /* Only the board: crops the 46px strips above and below it. */
+        aspect-ratio: 1280 / 628; object-fit: cover;
         /* capped by height, so Begin is on screen together with the heading */
         width: min(100% - 220px, max(520px, 52vh * 16 / 9));
         border-radius: 18px;
