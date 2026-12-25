@@ -316,15 +316,17 @@ environment it needs.
     `APPLE_API_KEY_PATH=~/path/to/AuthKey_XXXX.p8`
   - `APPLE_SIGNING_IDENTITY="Developer ID Application: …"`
 
-- **iCloud access** — a Developer ID provisioning profile, so the companion
-  relay works in the released app. In the Apple developer portal, check that the
-  App ID `app.cenno` has **iCloud (CloudKit)** enabled with the container
-  `iCloud.app.cenno`, then
+- **iCloud access** — `src-tauri/cenno.provisionprofile`, a Developer ID
+  provisioning profile that lets the released app use the companion relay. It is
+  committed because it holds nothing secret: it ships inside every app, and is
+  useless without the private key of the certificate it names. It stops working
+  for new builds when that certificate expires (5 June 2031). To replace it,
   [create a profile](https://developer.apple.com/account/resources/profiles/add)
-  of type **Developer ID** for it, using the certificate you sign with.
-  - `CENNO_PROVISIONING_PROFILE=~/path/to/cenno.provisionprofile`
-  - `scripts/check-icloud-profile.sh <profile> "$APPLE_SIGNING_IDENTITY"` says
-    whether it will work. `scripts/release.sh --no-icloud` releases without it.
+  of type **Developer ID** for the App ID `app.cenno` with the certificate you
+  sign with, and save it under the same name.
+  - `scripts/check-icloud-profile.sh src-tauri/cenno.provisionprofile "$APPLE_SIGNING_IDENTITY"`
+    says whether it will work; `release.sh` runs it first.
+    `scripts/release.sh --no-icloud` releases without iCloud access.
 
 Store all of these in the KeePassXC vault (see the signing-key note) and
 export them at release time — none should be hard-coded in a script or shell

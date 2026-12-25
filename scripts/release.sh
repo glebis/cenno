@@ -9,9 +9,6 @@
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater key password
 #   APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH   App Store Connect key
 #   APPLE_SIGNING_IDENTITY               "Developer ID Application: … (TEAMID)"
-#   CENNO_PROVISIONING_PROFILE           path to the Developer ID profile that
-#                                        grants iCloud access (README, "iCloud
-#                                        access"); not needed with --no-icloud
 #
 # The updater key path and signing-key contents are derived here. Usage:
 #
@@ -47,9 +44,6 @@ for v in TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_API_KEY APPLE_API_ISSUER \
          APPLE_API_KEY_PATH APPLE_SIGNING_IDENTITY; do
   [[ -z "${!v:-}" ]] && missing+=("$v")
 done
-if ((ICLOUD)) && [[ -z "${CENNO_PROVISIONING_PROFILE:-}" ]]; then
-  missing+=("CENNO_PROVISIONING_PROFILE (or pass --no-icloud)")
-fi
 if ((${#missing[@]})); then
   echo "error: missing env vars: ${missing[*]}" >&2
   echo "see README 'Releasing an update' for what to export." >&2
@@ -62,7 +56,7 @@ fi
 # without the other.
 TAURI_ARGS=()
 if ((ICLOUD)); then
-  PROFILE="$(cd "$(dirname "$CENNO_PROVISIONING_PROFILE")" && pwd)/$(basename "$CENNO_PROVISIONING_PROFILE")"
+  PROFILE="$ROOT/src-tauri/cenno.provisionprofile"
   scripts/check-icloud-profile.sh "$PROFILE" "$APPLE_SIGNING_IDENTITY"
   TAURI_ARGS=(--config "$(P="$PROFILE" node -p 'JSON.stringify({ bundle: { macOS: {
     entitlements: "./Entitlements.icloud.plist",
