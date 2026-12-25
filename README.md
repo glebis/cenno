@@ -294,6 +294,19 @@ npm run tokens        # rebuild CSS from tokens/tokens.json (W3C DTCG, validated
 ./scripts/demo.sh all # fire one demo prompt of each kind
 ```
 
+### Companion apps on TestFlight
+
+The iPhone app, with the Watch app inside it, is built by the **Companion**
+workflow, so you don't need Xcode. Raise `CURRENT_PROJECT_VERSION` in
+`companion/project.yml` and in the Xcode project first, since Apple refuses a
+repeated number. After that reaches `main`, start it from **Actions > Companion
+> Run workflow**. TestFlight builds expire after 90 days.
+
+It needs three repository secrets, from an App Store Connect API key with the
+**Admin** role (signing fails with a lower one): `ASC_KEY_ID`, `ASC_ISSUER_ID`
+and `ASC_KEY_P8`, the full contents of the `.p8` file. With Xcode installed,
+`scripts/companion-ipa.sh` does the same locally.
+
 ### Releasing an update
 
 In-app updates flow from GitHub releases. `scripts/release.sh` automates the
