@@ -3,18 +3,34 @@
    prefixed wg- so it cannot collide with the landing page's classes. The
    gallery sits on the paper section, so its own text is ink. */
 
-.wg-grid {
+.wg-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 420px));
-  justify-content: space-between;
-  gap: var(--cenno-space-5) var(--cenno-space-3);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: var(--cenno-space-4) var(--cenno-space-5);
   align-items: start;
   margin-top: var(--cenno-space-4);
+  /* The tallest control, so the page doesn't move when another is picked. */
+  min-height: 632px;
 }
-@media (max-width: 920px) {
-  .wg-grid { justify-content: center; }
+.wg-names { display: flex; flex-wrap: wrap; gap: var(--cenno-space-1); }
+.wg-names button {
+  min-height: 44px;
+  padding: 0 var(--cenno-space-2);
+  border: 1px solid rgb(20 23 26 / 55%);
+  border-radius: var(--cenno-radius-pill);
+  background: none;
+  color: var(--cenno-color-flow-ambient);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
 }
-
+.wg-names button:hover { border-color: currentColor; }
+.wg-names button[aria-pressed="true"] { background: var(--cenno-color-flow-ambient); color: var(--cenno-color-paper); }
+.wg-names button:focus-visible { outline: 2px solid var(--cenno-color-flow-ambient); outline-offset: 2px; }
+.wg-gap { height: var(--cenno-space-2); }
+@media (max-width: 860px) {
+  .wg-gallery { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+}
 .wg-card { min-width: 0; width: 100%; max-width: 420px; }
 
 .wg-card__name {
