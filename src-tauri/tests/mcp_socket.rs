@@ -1,5 +1,6 @@
 use cenno_lib::routing::{DeviceMode, RoutingConfig};
 use cenno_lib::{
+    answer_context::{AnswerContextState, SignalReader},
     capture_guard::CaptureState,
     config::CaptureConfig,
     db::Db,
@@ -43,6 +44,28 @@ fn default_screen_context() -> ScreenContextServices {
     screen_context(ScreenContextStatus::AxUnavailable, CaptureConfig::default())
 }
 
+struct FixedSignals;
+
+impl SignalReader for FixedSignals {
+    fn idle_seconds(&self) -> Option<f64> {
+        Some(0.0)
+    }
+    fn front_app(&self) -> Option<String> {
+        Some("com.apple.dt.Xcode".into())
+    }
+    fn on_battery(&self) -> Option<bool> {
+        Some(false)
+    }
+}
+
+fn answer_context(enabled: bool) -> AnswerContextState {
+    AnswerContextState::new(enabled, FixedSignals, CaptureConfig::default())
+}
+
+fn no_answer_context() -> AnswerContextState {
+    answer_context(false)
+}
+
 /// All companion devices off → `relay::write_prompt` short-circuits on empty
 /// targets, so these socket-flow tests never invoke the CloudKit FFI (which
 /// would SIGTRAP in a headless test process). Routing logic itself is unit-
@@ -74,6 +97,7 @@ async fn get_screen_context_is_listed_and_permission_denied_is_data() {
             ScreenContextStatus::PermissionDenied,
             CaptureConfig::default(),
         ),
+        no_answer_context(),
     )
     .await
     .unwrap();
@@ -115,6 +139,7 @@ async fn get_screen_context_applies_guard_before_socket_release() {
                 ..Default::default()
             },
         ),
+        no_answer_context(),
     )
     .await
     .unwrap();
@@ -140,7 +165,7 @@ async fn ask_user_over_socket_resolves() {
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("mcp.sock");
     let reg = PromptRegistry::new();
-    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, None, 120, off_routing(), default_screen_context())
+    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, None, 120, off_routing(), default_screen_context(), no_answer_context())
         .await
         .unwrap();
 
@@ -175,7 +200,7 @@ async fn ask_user_with_invalid_a2ui_errors_without_registering_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("mcp.sock");
     let reg = PromptRegistry::new();
-    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, None, 120, off_routing(), default_screen_context())
+    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, None, 120, off_routing(), default_screen_context(), no_answer_context())
         .await
         .unwrap();
 
@@ -227,7 +252,7 @@ async fn answered_ask_writes_history_row() {
     let db = Db::open(&db_path).unwrap();
 
     let reg = PromptRegistry::new();
-    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context())
+    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context(), no_answer_context())
         .await
         .unwrap();
 
@@ -269,6 +294,59 @@ async fn answered_ask_writes_history_row() {
     assert_eq!(via.as_deref(), Some("choice"));
 }
 
+/// Answer context goes to the local history for both tools, and only there:
+/// the asking agent must not receive it. While off, nothing is written.
+#[tokio::test]
+async fn answer_context_is_saved_locally_and_never_returned() {
+    for enabled in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("mcp.sock");
+        let db = Db::open(&dir.path().join("cenno.db")).unwrap();
+        let reg = PromptRegistry::new();
+        start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context(), answer_context(enabled))
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                for id in reg.pending_ids() {
+                    reg.resolve(&id, "3".into(), Via::Choice, None);
+                }
+            }
+        });
+
+        let single = cenno_lib::mcp::test_support::call_ask_user(
+            &sock,
+            serde_json::json!({"title": "Mood?", "timeout_s": 5}),
+        )
+        .await
+        .unwrap();
+        let sequence = cenno_lib::mcp::test_support::call_ask_sequence(
+            &sock,
+            serde_json::json!({"questions": [{"title": "Energy?", "timeout_s": 5}]}),
+        )
+        .await
+        .unwrap();
+        for result in [single, sequence] {
+            let text = result.to_string();
+            assert!(!text.contains("context") && !text.contains("Xcode"), "leaked: {text}");
+        }
+
+        let rows = db.export_rows(None).unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            if enabled {
+                assert_eq!(
+                    row["context"],
+                    serde_json::json!({"front_app": "com.apple.dt.Xcode", "on_battery": false})
+                );
+            } else {
+                assert!(row["context"].is_null(), "off must save nothing: {row}");
+            }
+        }
+    }
+}
+
 /// `ask_sequence` runs N questions back-to-back in one call: an auto-answerer
 /// resolves each pending prompt in turn, and the tool returns the answers in
 /// order. Every question is also recorded as its own history row.
@@ -280,7 +358,7 @@ async fn ask_sequence_runs_questions_in_order_and_records_each() {
     let db = Db::open(&db_path).unwrap();
 
     let reg = PromptRegistry::new();
-    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context())
+    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context(), no_answer_context())
         .await
         .unwrap();
 
@@ -352,7 +430,7 @@ async fn ask_sequence_timeout_ends_run_early() {
     let db = Db::open(&db_path).unwrap();
 
     let reg = PromptRegistry::new();
-    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context())
+    start_socket_server(sock.clone(), reg.clone(), |_id, _req, _seq| {}, || {}, Some(db.clone()), 120, off_routing(), default_screen_context(), no_answer_context())
         .await
         .unwrap();
 
@@ -450,6 +528,7 @@ async fn suppressed_notify_skips_display_but_prompt_still_registers() {
         120,
         off_routing(),
         default_screen_context(),
+        no_answer_context(),
     )
     .await
     .unwrap();
@@ -515,6 +594,7 @@ async fn secret_prompt_returns_a_receipt_and_stores_no_value() {
         120,
         off_routing(),
         default_screen_context(),
+        no_answer_context(),
     )
     .await
     .unwrap();

@@ -238,6 +238,30 @@ cenno secret delete <name>
 Every prompt outcome — answered or timed out — is recorded in
 `~/Library/Application Support/app.cenno/cenno.db`: question, input kind, flow, status, answer, how it was answered, response time, timestamps. `cenno export` dumps it; an empty history exports as `[]`.
 
+### Context with answers
+
+Turn on **Save context with answers** in the tray to keep a few readings beside
+each answer, so "mood 3 of 5" can be compared with what was going on. It is off
+by default and asks for no extra macOS permission. In `cenno export` it appears
+as `context` (a JSON string in CSV):
+
+```json
+{"minutes_since_break": 52, "front_app": "com.apple.dt.Xcode", "on_battery": false}
+```
+
+- `minutes_since_break`: a break is five minutes without keyboard, mouse or
+  trackpad input, or sleep. Missing until cenno has seen the first break.
+- `front_app`: the app's bundle identifier. Never recorded for password managers
+  or apps in `capture.denylist_bundles`, or when cenno itself is in front.
+- `on_battery`: whether the Mac was running on battery.
+
+Readings are taken only when you answer, not for prompts that time out or for
+secrets. To find breaks, cenno checks the time since the last input every 30
+seconds while the feature is on; it never sees which keys you press. The result
+of `ask_user` does not include context, but an agent that can run
+`cenno export` can read it, like the rest of your history. **Delete saved
+context…** in the tray erases it and keeps your answers.
+
 **Privacy:** answers and captured context are stored locally in the user-only
 (`0600`) database — FileVault covers it at rest. Screen capture adds no cenno
 network path, but captured context is returned to the requesting agent and may
@@ -250,6 +274,8 @@ boundaries.
 
 ```
 Screen context allowed       ✓ (global kill switch; shows active reads)
+Save context with answers    (default off)
+Delete saved context…
 ──────────────
 Pause for ▸  15 min · 30 min · 1 h · 2 h · 5 h · 8 h · Until tomorrow
 Resume now

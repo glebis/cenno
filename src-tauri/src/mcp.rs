@@ -45,6 +45,7 @@ use tokio::net::UnixListener;
 
 use chrono::Utc;
 
+use crate::answer_context::{AnswerContext, AnswerContextState};
 use crate::db::Db;
 use crate::protocol::{
     AskRequest, AudioOversizeNote, Progress, ScreenContextRequest, SeqMeta,
@@ -81,6 +82,7 @@ pub struct CennoServer {
     /// Cross-device routing policy (which companion devices a prompt reaches).
     routing: crate::routing::RoutingConfig,
     screen_context: ScreenContextServices,
+    answer_context: AnswerContextState,
     tool_router: ToolRouter<Self>,
 }
 
@@ -93,6 +95,7 @@ impl CennoServer {
         default_timeout_s: u64,
         routing: crate::routing::RoutingConfig,
         screen_context: ScreenContextServices,
+        answer_context: AnswerContextState,
     ) -> Self {
         Self {
             registry,
@@ -102,8 +105,18 @@ impl CennoServer {
             default_timeout_s,
             routing,
             screen_context,
+            answer_context,
             tool_router: Self::tool_router(),
         }
+    }
+
+    /// Readings to save beside an answer that was just given (None when the
+    /// feature is off or there is no answer). Only ever written to the local
+    /// history — keep it out of the tool result and the companion relay.
+    fn context_for(&self, resp: &crate::protocol::AskResponse) -> Option<AnswerContext> {
+        matches!(resp, crate::protocol::AskResponse::Answered { .. })
+            .then(|| self.answer_context.sample())
+            .flatten()
     }
 
     /// Resolve the routing targets+grace for a prompt from this server's policy
@@ -329,6 +342,8 @@ impl CennoServer {
             })
             .await;
 
+        let context = self.context_for(&resp);
+
         // Record the outcome — failures are non-fatal: log and continue.
         {
             let prompt_id = match &resp {
@@ -337,7 +352,7 @@ impl CennoServer {
                 crate::protocol::AskResponse::TimedOut { prompt_id, .. } => prompt_id.clone(),
             };
             if let Some(db) = &self.db {
-                if let Err(e) = db.record_prompt(&params, &prompt_id, &resp, created_at) {
+                if let Err(e) = db.record_prompt(&params, &prompt_id, &resp, created_at, context.as_ref()) {
                     eprintln!("cenno db: failed to record prompt {prompt_id}: {e}");
                 }
             }
@@ -471,6 +486,8 @@ impl CennoServer {
                 })
                 .await;
 
+            let context = self.context_for(&resp);
+
             // One history row per question (mirror ask_user).
             if let Some(db) = &self.db {
                 let prompt_id = match &resp {
@@ -478,7 +495,7 @@ impl CennoServer {
                     crate::protocol::AskResponse::SecretStored { .. } => captured_id.lock().clone(),
                     crate::protocol::AskResponse::TimedOut { prompt_id, .. } => prompt_id.clone(),
                 };
-                if let Err(e) = db.record_prompt(&question, &prompt_id, &resp, created_at) {
+                if let Err(e) = db.record_prompt(&question, &prompt_id, &resp, created_at, context.as_ref()) {
                     eprintln!("cenno db: failed to record prompt {prompt_id}: {e}");
                 }
             }
@@ -541,6 +558,7 @@ pub async fn start_socket_server(
     default_timeout_s: u64,
     routing: crate::routing::RoutingConfig,
     screen_context: ScreenContextServices,
+    answer_context: AnswerContextState,
 ) -> anyhow::Result<()> {
     // Concurrent GUI launches are prevented by tauri-plugin-single-instance
     // (lib.rs), so only one process ever reaches this unlink-and-bind.
@@ -586,6 +604,7 @@ pub async fn start_socket_server(
                 default_timeout_s,
                 routing.clone(),
                 screen_context.clone(),
+                answer_context.clone(),
             );
             tokio::spawn(async move {
                 let (read, write) = tokio::io::split(stream);

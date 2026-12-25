@@ -15,6 +15,7 @@ use tauri::{
 
 use tauri::Manager as _;
 
+use crate::answer_context::AnswerContextState;
 use crate::capture_guard::{CaptureSnapshot, CaptureState};
 use crate::db::Db;
 use crate::suppress::SuppressionState;
@@ -91,6 +92,7 @@ pub const SETTING_PAUSE_UNTIL: &str = "pause_until";
 pub const SETTING_HIDE_IN_FULLSCREEN: &str = "hide_in_fullscreen";
 pub const SETTING_LAUNCH_AT_LOGIN: &str = "launch_at_login";
 pub const SETTING_CAPTURE_ENABLED: &str = "capture_enabled";
+pub const SETTING_ANSWER_CONTEXT: &str = "answer_context";
 
 /// (menu id, label, minutes) for the fixed pause durations.
 const PAUSE_ITEMS: &[(&str, &str, i64)] = &[
@@ -101,6 +103,40 @@ const PAUSE_ITEMS: &[(&str, &str, i64)] = &[
     ("pause_300", "5 hours", 300),
     ("pause_480", "8 hours", 480),
 ];
+
+/// Ask, then erase the context saved with past answers.
+fn confirm_delete_answer_context(app: &AppHandle, db: &Db) {
+    use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
+
+    let show = |kind, message: &str| {
+        app.dialog().message(message).title("Saved context").kind(kind).blocking_show();
+    };
+    let count = match db.count_answer_context() {
+        Ok(0) => return show(MessageDialogKind::Info, "No context is saved with your answers."),
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("cenno: failed to count saved context: {e}");
+            return show(MessageDialogKind::Error, "Could not read your saved context.");
+        }
+    };
+    let answers = if count == 1 { "1 answer".to_string() } else { format!("{count} answers") };
+    let confirmed = app
+        .dialog()
+        .message(format!(
+            "Delete the context saved with {answers}? The answers stay. This cannot be undone."
+        ))
+        .title("Delete saved context")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Delete".into(), "Cancel".into()))
+        .blocking_show();
+    if !confirmed {
+        return;
+    }
+    if let Err(e) = db.delete_answer_context() {
+        eprintln!("cenno: failed to delete saved context: {e}");
+        show(MessageDialogKind::Error, "Your saved context could not be deleted completely.");
+    }
+}
 
 /// Build the tray icon + menu and install the menu-event handlers.
 ///
@@ -116,6 +152,7 @@ pub fn setup_tray(
     db: Option<Db>,
     launch_at_login: bool,
     capture_state: CaptureState,
+    answer_context: AnswerContextState,
 ) -> tauri::Result<()> {
     // Template icon: ship the @2x (44px) bytes; macOS downscales to menu-bar
     // size crisply on retina. icon_as_template(true) tells AppKit to treat
@@ -174,6 +211,22 @@ pub fn setup_tray(
     )?;
     app.manage(CaptureMenuItem(capture_enabled.clone()));
 
+    let save_context = CheckMenuItem::with_id(
+        app,
+        "answer_context",
+        "Save context with answers",
+        true,
+        answer_context.is_enabled(),
+        None::<&str>,
+    )?;
+    let delete_context = MenuItem::with_id(
+        app,
+        "delete_answer_context",
+        "Delete saved context…",
+        true,
+        None::<&str>,
+    )?;
+
     let settings = MenuItem::with_id(app, "open_settings", "cenno settings…", true, None::<&str>)?;
 
     // Manual recovery: bring a parked (suppressed or hidden) prompt back on
@@ -206,6 +259,8 @@ pub fn setup_tray(
             &show_pending,
             &PredefinedMenuItem::separator(app)?,
             &capture_enabled,
+            &save_context,
+            &delete_context,
             &PredefinedMenuItem::separator(app)?,
             &pause_menu,
             &resume,
@@ -224,6 +279,7 @@ pub fn setup_tray(
     let hide_fullscreen_handle = hide_fullscreen.clone();
     let launch_login_handle = launch_login.clone();
     let capture_enabled_handle = capture_enabled.clone();
+    let save_context_handle = save_context.clone();
 
     TrayIconBuilder::with_id("cenno-tray")
         .icon(icon)
@@ -261,6 +317,21 @@ pub fn setup_tray(
                         if checked { "true" } else { "false" },
                     );
                     eprintln!("cenno: screen context allowed = {checked}");
+                }
+                "answer_context" => {
+                    let checked = save_context_handle.is_checked().unwrap_or(false);
+                    answer_context.set_enabled(checked);
+                    persist(SETTING_ANSWER_CONTEXT, if checked { "true" } else { "false" });
+                    eprintln!("cenno: save context with answers = {checked}");
+                }
+                "delete_answer_context" => {
+                    if let Some(db) = db.clone() {
+                        let app = app.clone();
+                        // Off the menu-event (main) thread: the dialog blocks.
+                        tauri::async_runtime::spawn_blocking(move || {
+                            confirm_delete_answer_context(&app, &db);
+                        });
+                    }
                 }
                 "pause_tomorrow" => {
                     let until = suppress.pause_until_tomorrow();

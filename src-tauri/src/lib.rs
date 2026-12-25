@@ -1,4 +1,5 @@
 pub mod a2ui_guard;
+pub mod answer_context;
 pub mod audio;
 pub mod bridge;
 pub mod capture_guard;
@@ -1125,8 +1126,21 @@ pub fn run() {
             let screen_context = crate::screen_context::ScreenContextServices::new(
                 std::sync::Arc::new(crate::screen_context::SwiftScreenContextReader),
                 capture_state.clone(),
+                capture_policy.clone(),
+            );
+
+            // Context saved with answers: off until the user turns it on.
+            let answer_context = crate::answer_context::AnswerContextState::new(
+                db.as_ref()
+                    .and_then(|db| db.get_setting(tray::SETTING_ANSWER_CONTEXT).ok().flatten())
+                    .as_deref()
+                    == Some("true"),
+                crate::answer_context::SystemSignals,
                 capture_policy,
             );
+            if let Err(e) = answer_context.start_break_watcher() {
+                eprintln!("cenno: answer context cannot track breaks: {e}");
+            }
 
             // Register the reopen-pending global shortcut now — AFTER both the
             // registry and SuppressionState are managed, so a hotkey press in
@@ -1155,6 +1169,7 @@ pub fn run() {
                 db.clone(),
                 launch_at_login,
                 capture_state.clone(),
+                answer_context.clone(),
             )?;
             tray::refresh_capture_item(app.handle(), capture_state.snapshot());
 
@@ -1237,6 +1252,7 @@ pub fn run() {
                     default_timeout_s,
                     routing,
                     screen_context,
+                    answer_context,
                 )
                 .await;
                 if let Err(e) = result {
