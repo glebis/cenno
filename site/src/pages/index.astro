@@ -9,6 +9,10 @@ const GITHUB = "https://github.com/glebis/cenno";
 // Resolve the latest *released* DMG at build time; fall back to a known
 // release so the build never emits a 404 link (repo version may be ahead).
 let VERSION = "0.7.0";
+// The companion only gets prompts from a Mac build signed with iCloud access.
+// scripts/release.sh leaves this marker in the notes of such a release, since
+// the source can't tell: any release may be built without it.
+let ICLOUD_RELEASED = false;
 let DMG = `${GITHUB}/releases/download/v${VERSION}/cenno_${VERSION}_aarch64.dmg`;
 try {
   const res = await fetch("https://api.github.com/repos/glebis/cenno/releases/latest", {
@@ -16,6 +20,7 @@ try {
   });
   if (res.ok) {
     const rel = await res.json();
+    ICLOUD_RELEASED = String(rel.body ?? "").includes("<!-- cenno:icloud -->");
     const asset = rel.assets?.find((a: { name: string }) => a.name.endsWith(".dmg"));
     if (asset) {
       DMG = asset.browser_download_url;
@@ -39,19 +44,6 @@ try {
   /* offline build → not claimed */
 }
 
-// The companion only gets prompts from a Mac build with the iCloud entitlement,
-// so the beta note is checked against the released source in the same way.
-let ICLOUD_RELEASED = false;
-try {
-  const res = await fetch(
-    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src-tauri/Entitlements.plist`,
-  );
-  // The whole key element: the file also names it in a comment.
-  ICLOUD_RELEASED =
-    res.ok && (await res.text()).includes("<key>com.apple.developer.icloud-services</key>");
-} catch {
-  /* offline build → not claimed */
-}
 const LOOKS = [
   { id: "flip-dot", label: "Flip-dot" },
   { id: "split-flap", label: "Split-flap" },
@@ -413,7 +405,7 @@ const panels = [
           <div class="beta" id="beta">
             <p>
               <strong>In beta on TestFlight.</strong> {ICLOUD_RELEASED
-                ? "Email me and I'll send you an invite."
+                ? "It's off until you turn it on in the Mac app's settings, and the phone app doesn't alert you yet, so keep it open. Email me and I'll send you an invite."
                 : `The Mac download (v${VERSION}) can't send prompts to other devices yet: its iCloud link is switched off. Email me if you'd like to join the beta.`}
             </p>
             <div class="cta-row">
@@ -527,7 +519,7 @@ const panels = [
         <ul class="claims claims--five">
           <li>
             <h3>Local by design</h3>
-            <p>Every exchange lands in a local SQLite file with user-only permissions. The Mac app goes online only when you ask: an update check, or the one-time voice download.</p>
+            <p>Every exchange lands in a local SQLite file with user-only permissions. The Mac app goes online only when you ask: an update check, {ICLOUD_RELEASED ? "the one-time voice download, or sending questions to your own devices through iCloud" : "or the one-time voice download"}.</p>
           </li>
           <li>
             <h3>Queryable history</h3>
