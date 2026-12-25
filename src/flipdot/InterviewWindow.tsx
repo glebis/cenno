@@ -23,6 +23,7 @@ import { useVoiceDictation } from "../voice";
 import { stashHandover } from "./handover";
 import { Bitmap, type WriteMode } from "./board";
 import { fitBoard, FlipBoard, prefersReducedMotion } from "./FlipBoard";
+import { schemeStyle } from "./schemes";
 import { LINE_MS, TURN_MS } from "./motion";
 import { boardKind, composeQuestion, composeWord, IDLE, startsWriting, type ScreenState } from "./screen";
 import { composeFlaps, flapWord } from "../splitflap/compose";
@@ -299,7 +300,7 @@ export default function InterviewWindow() {
             : `Press 1 to ${Math.min(9, screen.zones.length - 1)}`;
 
   return (
-    <main className="interview">
+    <main className="interview" style={schemeStyle(config.scheme)}>
       <header className="interview__strip" style={{ height: TOP }}>
         <span className="interview__name">{prompt?.seq?.title ?? prompt?.agent ?? "cenno"}</span>
         <span>{steps && ending === null ? `Question ${steps.step} of ${steps.total}` : ""}</span>
@@ -329,6 +330,7 @@ export default function InterviewWindow() {
             height={boardH}
             layout={layout}
             picture={page}
+            scheme={config.scheme}
             mode={mode}
             rowDelay={screen?.rowDelay}
             sound={sound}
@@ -343,7 +345,7 @@ export default function InterviewWindow() {
             picture={dots}
             mode={mode}
             rowDelay={screen?.rowDelay}
-            paint={config.disc}
+            scheme={config.scheme}
             sound={sound}
             onUnavailable={() => setPlain(true)}
           />

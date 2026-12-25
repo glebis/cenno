@@ -8,6 +8,7 @@
 import { useEffect, useRef } from "react";
 import type { WriteMode } from "../flipdot/board";
 import { prefersReducedMotion, type BoardLayout } from "../flipdot/FlipBoard";
+import type { SchemeName } from "../flipdot/schemes";
 import { playClatter } from "../flipdot/sound";
 import { Flaps, type Page } from "./flaps";
 import { FlapRenderer, type FlapGeometry } from "./renderer";
@@ -27,7 +28,7 @@ export function fitFlaps(width: number, height: number, across: number, dpr = 1)
   return { cols, rows, pitch, pitchY, ratio, originX: (width - cols * pitch) / 2, originY: (height - rows * pitchY) / 2 };
 }
 
-export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay, sound = false, onUnavailable }: {
+export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay, scheme, sound = false, onUnavailable }: {
   width: number;
   height: number;
   layout: BoardLayout & { pitchY: number };
@@ -35,6 +36,7 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
   mode: WriteMode;
   /** Start delay per row. */
   rowDelay?: Float32Array;
+  scheme: SchemeName;
   sound?: boolean;
   /** No WebGL 2, or the context was lost: show plain text instead. */
   onUnavailable?: () => void;
@@ -92,7 +94,7 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
     if (sound) playClatter(landings, now, "flap");
     const tick = () => {
       const moving = f.step(performance.now());
-      r.draw(f.cells, f.cols, f.rows, geometry);
+      r.draw(f.cells, f.cols, f.rows, geometry, scheme);
       if (moving) frame.current = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(frame.current);
@@ -100,7 +102,7 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
     // `mode`, `rowDelay` and `sound` describe this write; changing them alone
     // redraws nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picture, layout, width, height]);
+  }, [picture, layout, width, height, scheme]);
 
   return <div ref={host} className="flipboard" style={{ width, height }} aria-hidden="true" />;
 }

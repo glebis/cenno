@@ -18,8 +18,10 @@ All notable changes to cenno are documented here. The format follows
 - **Split-flap letters** as a second board style, chosen in Settings: falling
   half flaps in Latin, Greek and Cyrillic, with every answer on its own numbered
   row, like a departure board.
-- **A board in the small panel**, off by default. Settings also has the disc
-  colour and an optional quiet clatter.
+- **Six colour schemes for both boards**, chosen in Settings: classic, signal,
+  amber, phosphor, rail and paper.
+- **A board in the small panel**, off by default, and an optional quiet clatter
+  made of recorded single hits.
 
 ### Fixed
 

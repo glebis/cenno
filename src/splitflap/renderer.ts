@@ -8,6 +8,8 @@
  * Letters come from an atlas drawn once per size with the app's own typeface.
  */
 
+import { linear, SCHEMES, type SchemeName } from "../flipdot/schemes";
+
 const VERTEX = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
@@ -20,13 +22,14 @@ uniform vec2 grid;
 uniform vec2 origin;       // top left of the field, device px
 uniform vec2 size;         // canvas, device px
 uniform vec2 module;       // one module, device px
+uniform vec3 inks[2];      // letters; letters of the pressed answer (linear)
+uniform vec3 base;         // flaps
+uniform vec3 frame;        // housing
 out vec4 color;
 
 const float PI = 3.14159265;
 const float HALF = .425;    // height of a half flap, in module heights
 const float CAMERA = 3.2;   // viewing distance, in module heights
-const vec3 INK = vec3(.80, .775, .70);
-const vec3 YELLOW = vec3(.80, .56, .05);
 
 float hash(vec2 c, float s){
   vec3 q = fract(vec3(c.xyx) * vec3(.1031, .1030, .0973) + s * .137);
@@ -56,10 +59,10 @@ float letter(float slot, vec2 q){
   return texture(atlas, (cell + uv) / 16.).r;
 }
 
-// One printed surface: matt black flap, warm letter, a breath of wear.
+// One printed surface: matt flap, printed letter, a breath of wear.
 vec3 surface(float slot, float ink, vec2 q, vec2 id, float light){
-  vec3 base = vec3(.0135, .0138, .0145) * (.92 + .16 * hash(id, slot));
-  vec3 c = mix(base, mix(INK, YELLOW, ink), letter(slot, q));
+  vec3 flap = base * (.92 + .16 * hash(id, slot));
+  vec3 c = mix(flap, mix(inks[0], inks[1], ink), letter(slot, q));
   return c * light + vec3(.004) * max(0., light - 1.);
 }
 
@@ -74,10 +77,10 @@ void main(){
   vec2 s = px / size;
   float lamp = mix(1.10, .72, smoothstep(0., 1.2, length((s - vec2(.35, -.15)) * vec2(.75, 1.))));
 
-  // Housing: one dark sheet with a slim rail under every row.
-  vec3 c = vec3(.0052, .0054, .0058);
+  // Housing: one sheet with a slim rail under every row.
+  vec3 c = frame * .42;
   float rail = smoothstep(.462 - aa, .462 + aa, abs(q.y));
-  c = mix(c, vec3(.0125, .013, .0138) * (1. + .5 * smoothstep(.0, .5, q.y)), rail);
+  c = mix(c, frame * (1. + .5 * smoothstep(.0, .5, q.y)), rail);
 
   bool inside = all(greaterThanEqual(id, vec2(0.))) && all(lessThan(id, grid));
   if (inside) {
@@ -93,7 +96,7 @@ void main(){
     float below = -q.y - HALF;
     if (abs(q.y) > HALF - .02 && abs(q.y) < HALF + .026) {
       float edge = fract((abs(q.y) - HALF) / .0087);
-      c = mix(c, vec3(.011) * (.35 + .9 * edge) * (below > 0. ? 1. : .6), stack);
+      c = mix(c, base * .8 * (.35 + .9 * edge) * (below > 0. ? 1. : .6), stack);
     }
 
     // The two halves at rest. Upper: the new letter, uncovered from the top.
@@ -205,7 +208,7 @@ export class FlapRenderer {
     const loc = gl.getAttribLocation(program, "p");
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const name of ["cells", "atlas", "grid", "origin", "size", "module"]) {
+    for (const name of ["cells", "atlas", "grid", "origin", "size", "module", "inks", "base", "frame"]) {
       this.at[name] = gl.getUniformLocation(program, name);
     }
     const texture = (filter: number) => {
@@ -277,7 +280,7 @@ export class FlapRenderer {
     this.drawn = key;
   }
 
-  draw(cells: Float32Array, cols: number, rows: number, geo: FlapGeometry): void {
+  draw(cells: Float32Array, cols: number, rows: number, geo: FlapGeometry, scheme: SchemeName): void {
     const { gl, canvas, at } = this;
     if (canvas.width !== geo.width || canvas.height !== geo.height) {
       canvas.width = geo.width;
@@ -292,6 +295,10 @@ export class FlapRenderer {
     gl.uniform2f(at.origin, geo.originX, geo.originY);
     gl.uniform2f(at.size, geo.width, geo.height);
     gl.uniform2f(at.module, geo.moduleW, geo.moduleH);
+    const { ink, accent, base, frame } = SCHEMES[scheme];
+    gl.uniform3fv(at.inks, [...linear(ink), ...linear(accent)]);
+    gl.uniform3fv(at.base, linear(base));
+    gl.uniform3fv(at.frame, linear(frame));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

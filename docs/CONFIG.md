@@ -46,7 +46,7 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
   "board": {
     "style": "flip-dot",           // flip-dot | split-flap
     "panel": false,                // show questions on the board in the small panel too
-    "disc": "white",               // flip-dot only: white | yellow
+    "scheme": "classic",           // classic | signal | amber | phosphor | rail | paper
     "sound": false                 // quiet clatter as the board changes
   },
   "widgets": { /* see below */ }

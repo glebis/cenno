@@ -24,6 +24,7 @@ import {
   defaultAgentColor,
   isHexColor,
 } from "./panelColor";
+import { SCHEMES, schemeName } from "./flipdot/schemes";
 import { CONFIG_CHANGED_EVENT, type RawBoardConfig } from "./userConfig";
 import "./SettingsWindow.css";
 import {
@@ -374,6 +375,16 @@ function SettingsTab(props: {
             <option value="split-flap">Split-flap: falling letters</option>
           </select>
         </Field>
+        <Field label="Colours">
+          <select
+            value={schemeName(cfg.board?.scheme)}
+            onChange={(e) => props.onPatchBoard({ scheme: e.target.value })}
+          >
+            {Object.entries(SCHEMES).map(([name, s]) => (
+              <option key={name} value={name}>{s.label}</option>
+            ))}
+          </select>
+        </Field>
         <Toggle
           label="Use the board in the small panel too"
           checked={cfg.board?.panel === true}
@@ -384,17 +395,6 @@ function SettingsTab(props: {
           checked={cfg.board?.sound === true}
           onChange={(v) => props.onPatchBoard({ sound: v })}
         />
-        {cfg.board?.style !== "split-flap" && (
-          <Field label="Disc colour">
-            <select
-              value={cfg.board?.disc === "yellow" ? "yellow" : "white"}
-              onChange={(e) => props.onPatchBoard({ disc: e.target.value })}
-            >
-              <option value="white">Warm white</option>
-              <option value="yellow">Signal yellow</option>
-            </select>
-          </Field>
-        )}
       </section>
 
       <section className="sw__section">

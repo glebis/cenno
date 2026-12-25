@@ -10,6 +10,8 @@
  * instead of looking printed.
  */
 
+import { linear, SCHEMES, type SchemeName } from "./schemes";
+
 const VERTEX = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
@@ -21,7 +23,9 @@ uniform vec2 grid;      // columns, rows
 uniform vec2 origin;    // top left of the disc field, device px
 uniform vec2 size;      // canvas, device px
 uniform float pitch;    // device px per disc
-uniform vec3 paint;     // face colour, linear
+uniform vec3 paint;     // painted face, linear
+uniform vec3 base;      // back of a disc
+uniform vec3 frame;     // moulded carrier
 out vec4 color;
 
 const float PI = 3.14159265;
@@ -69,11 +73,10 @@ void main(){
   float edge = max(abs(p.x), abs(p.y));
   float wall = smoothstep(.462 - aa, .462 + aa, edge);
   float depth = smoothstep(.5, .1, edge);
-  vec3 well = vec3(.0062, .0064, .0068) * (1. - .45 * depth);
+  vec3 well = frame * .5 * (1. - .45 * depth);
   float lit = smoothstep(.30, .5, max(p.x, p.y)) * (1. - wall);
-  well += vec3(.0045) * lit;                 // far walls catch the lamp
-  vec3 rim = vec3(.0125, .0128, .0134);
-  vec3 c = mix(well, rim, wall);
+  well += frame * .35 * lit;                 // far walls catch the lamp
+  vec3 c = mix(well, frame, wall);
   // Modules of 28 by 14 discs, with a hairline joint between them.
   vec2 m = abs(mod(g + 14. * vec2(1., .5), vec2(28., 14.)) - vec2(14., 7.));
   float joint = min(abs(14. - m.x), abs(7. - m.y));
@@ -121,7 +124,7 @@ void main(){
       face = paint * tone * (.22 + .94 * diff);
       face += paint * .05 * pow(spec, 18.);
     } else {
-      face = vec3(.0118, .0121, .0128) * (.55 + .9 * diff);
+      face = base * (.5 + .82 * diff);
       face += vec3(.030, .031, .033) * pow(spec, 26.);
     }
     // Rim: a thin bevel, light on the lamp's side.
@@ -152,14 +155,6 @@ export interface Geometry {
   originX: number;
   originY: number;
 }
-
-export type Paint = "white" | "yellow";
-
-/** Linear-light face colours: warm white enamel and fluorescent sign yellow. */
-const PAINT: Record<Paint, [number, number, number]> = {
-  white: [0.86, 0.83, 0.74],
-  yellow: [0.83, 0.79, 0.045],
-};
 
 export class BoardRenderer {
   private readonly gl: WebGL2RenderingContext;
@@ -193,7 +188,7 @@ export class BoardRenderer {
     const loc = gl.getAttribLocation(program, "p");
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const name of ["grid", "origin", "size", "pitch", "paint"]) {
+    for (const name of ["grid", "origin", "size", "pitch", "paint", "base", "frame"]) {
       this.at[name] = gl.getUniformLocation(program, name);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -205,7 +200,7 @@ export class BoardRenderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
 
-  draw(angles: Float32Array, cols: number, rows: number, geo: Geometry, paint: Paint): void {
+  draw(angles: Float32Array, cols: number, rows: number, geo: Geometry, scheme: SchemeName): void {
     const { gl, canvas, at } = this;
     if (canvas.width !== geo.width || canvas.height !== geo.height) {
       canvas.width = geo.width;
@@ -217,7 +212,10 @@ export class BoardRenderer {
     gl.uniform2f(at.origin, geo.originX, geo.originY);
     gl.uniform2f(at.size, geo.width, geo.height);
     gl.uniform1f(at.pitch, geo.pitch);
-    gl.uniform3fv(at.paint, PAINT[paint]);
+    const { ink, base, frame } = SCHEMES[scheme];
+    gl.uniform3fv(at.paint, linear(ink));
+    gl.uniform3fv(at.base, linear(base));
+    gl.uniform3fv(at.frame, linear(frame));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

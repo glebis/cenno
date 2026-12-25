@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, disc: "white", sound: false });
+  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, scheme: "classic", sound: false });
 });
 
 describe("InterviewWindow", () => {
@@ -94,7 +94,7 @@ describe("InterviewWindow", () => {
   });
 
   it("runs the same way on the split-flap board", async () => {
-    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, disc: "white", sound: false });
+    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, scheme: "classic", sound: false });
     m.current = event(0, "confirm", "Outside?");
     render(<InterviewWindow />);
     await wait(100);

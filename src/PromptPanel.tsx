@@ -505,7 +505,7 @@ export default function PromptPanel({
           on body text into a window drag. Root + top strip cover dragging. */}
       <div ref={contentRef} className="prompt-panel__content">
         {onBoard && (
-          <PanelBoard title={prompt.title} style={board.style} paint={board.disc} sound={board.sound && !prompt.muted}
+          <PanelBoard title={prompt.title} style={board.style} scheme={board.scheme} sound={board.sound && !prompt.muted}
             onUnavailable={() => setBoardFailed(true)} />
         )}
         {/* Audio sits above the body, below the title — the clip is part of the

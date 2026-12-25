@@ -7,7 +7,8 @@
  */
 import { useEffect, useRef } from "react";
 import { Board, type Bitmap, type WriteMode } from "./board";
-import { BoardRenderer, type Geometry, type Paint } from "./renderer";
+import { BoardRenderer, type Geometry } from "./renderer";
+import type { SchemeName } from "./schemes";
 import { playClatter } from "./sound";
 
 /** Large displays draw below native resolution past this, to stay smooth. */
@@ -47,7 +48,7 @@ export function FlipBoard({
   picture,
   mode,
   rowDelay,
-  paint,
+  scheme,
   sound = false,
   onUnavailable,
 }: {
@@ -58,7 +59,7 @@ export function FlipBoard({
   mode: WriteMode;
   /** Start delay per row, for mode "lines". */
   rowDelay?: Float32Array;
-  paint: Paint;
+  scheme: SchemeName;
   sound?: boolean;
   /** No WebGL 2, or the context was lost: show plain text instead. */
   onUnavailable?: () => void;
@@ -118,14 +119,14 @@ export function FlipBoard({
     if (sound) playClatter(pulses, now);
     const tick = () => {
       const moving = b.step(performance.now());
-      r.draw(b.angle, b.cols, b.rows, geometry, paint);
+      r.draw(b.angle, b.cols, b.rows, geometry, scheme);
       if (moving) frame.current = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(frame.current);
     tick();
     // `mode`, `rowDelay` and `sound` describe this write; changing them alone redraws nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picture, layout, width, height, paint]);
+  }, [picture, layout, width, height, scheme]);
 
   return <div ref={host} className="flipboard" style={{ width, height }} aria-hidden="true" />;
 }

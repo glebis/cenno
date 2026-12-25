@@ -8,7 +8,7 @@ window, the rhythm, the controls and the calm rules in
 ## Layout
 
 The question is on top, every answer on its own numbered row. The pressed answer
-turns over to yellow letters. A pointer doesn't make flaps turn; a lamp lights
+turns over to letters in the scheme's accent colour (yellow by default). A pointer doesn't make flaps turn; a lamp lights
 the row. Text is in capitals, as on real boards, but the saved answer keeps the
 user's own spelling. Latin, Greek and Cyrillic have drums; other scripts use the
 ordinary panel.

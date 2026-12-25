@@ -53,6 +53,28 @@ Three sizes made from the public-domain X11 misc-fixed fonts by
 This is the one exception to the single-typeface rule in BRAND.md: a disc grid
 cannot carry SF Pro. The strips around the board still use it.
 
+## Colours
+
+`schemes.ts` holds six named schemes shared by both boards and the strips around
+them: classic (the default), signal, amber, phosphor, rail and paper. Letters
+keep at least 4.5:1 against the board, and the pressed answer's colour on the
+split-flap board stays clearly apart from the other letters; `schemes.test.ts`
+checks both. On flip-dots the pressed answer is a solid block in every scheme.
+
+## Sound
+
+Every disc and flap that moves makes its own small hit at that moment, so the
+sound follows the picture. At most 900 hits are mixed per change. There are
+eight recorded variants per board, shifted a little in pitch, with their highs
+filtered off. They were generated with ElevenLabs sound effects (prompts in
+`scripts/boardsound/build-samples.py`) and are embedded when the app is built;
+nothing is fetched at run time.
+
+The samples are **not in this repository**: ElevenLabs allows its output inside
+an app on a paid plan, but not published as separate samples. They live in the
+git-ignored `src/flipdot/soundData.local.ts`. A build without that file uses a
+synthesised clatter instead.
+
 ## Access
 
 The picture is decorative (`aria-hidden`). Real buttons and a real text field

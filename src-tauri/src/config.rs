@@ -175,6 +175,9 @@ pub struct SecretsConfig {
     pub sops_binary: Option<String>,
 }
 
+/// Same names as `SCHEMES` in src/flipdot/schemes.ts, whose test compares them.
+pub const BOARD_SCHEMES: [&str; 6] = ["classic", "signal", "amber", "phosphor", "rail", "paper"];
+
 /// The mechanical boards (docs/design/FLIPDOT.md, docs/design/SPLITFLAP.md).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -184,8 +187,8 @@ pub struct BoardConfig {
     /// Set questions on a board in the small panel too (built-in:
     /// false). The full-screen interview always uses the board.
     pub panel: Option<bool>,
-    /// Painted face of the flip-dot discs: "white" (built-in) or "yellow".
-    pub disc: Option<String>,
+    /// Colour scheme, one of [`BOARD_SCHEMES`] (built-in: "classic").
+    pub scheme: Option<String>,
     /// Quiet clatter as the board changes (built-in: false).
     pub sound: Option<bool>,
 }
@@ -216,12 +219,12 @@ pub struct Config {
     pub widgets: std::collections::HashMap<String, serde_json::Value>,
     /// Where `kind: "secret"` answers are encrypted to, and with which tools.
     pub secrets: SecretsConfig,
-    /// Mechanical board: style, small-panel use, disc colour, sound.
+    /// Mechanical board: style, small-panel use, colours, sound.
     pub board: BoardConfig,
 }
 
 impl Config {
-    /// Drop invalid per-agent color entries (`~/.cenno` is hand-editable).
+    /// Drop an unknown board scheme and invalid per-agent color entries (`~/.cenno` is hand-editable).
     /// Hex-only is a hard requirement: the webview puts the value straight
     /// into a CSS variable and checks white-text contrast on it, so a typo
     /// must never reach the panel. Keys are trimmed; empty keys are dropped.
@@ -242,6 +245,13 @@ impl Config {
                 }
             })
             .collect();
+        if let Some(scheme) = self.board.scheme.take() {
+            if BOARD_SCHEMES.contains(&scheme.as_str()) {
+                self.board.scheme = Some(scheme);
+            } else {
+                eprintln!("cenno: ignoring unknown board scheme {scheme:?} (want one of {BOARD_SCHEMES:?})");
+            }
+        }
     }
 
     /// Load `~/.cenno/config.json`. Missing → defaults; malformed → defaults
@@ -343,11 +353,19 @@ mod tests {
     fn board_is_optional_and_strict() {
         let cfg: Config = serde_json::from_str("{}").unwrap();
         assert!(cfg.board.panel.is_none() && cfg.board.sound.is_none());
-        let cfg: Config = serde_json::from_str(r#"{"board":{"style":"split-flap","panel":true,"disc":"yellow"}}"#).unwrap();
+        let cfg: Config = serde_json::from_str(r#"{"board":{"style":"split-flap","panel":true,"scheme":"rail"}}"#).unwrap();
         assert_eq!(cfg.board.panel, Some(true));
         assert_eq!(cfg.board.style.as_deref(), Some("split-flap"));
-        assert_eq!(cfg.board.disc.as_deref(), Some("yellow"));
+        assert_eq!(cfg.board.scheme.as_deref(), Some("rail"));
         assert!(serde_json::from_str::<Config>(r#"{"board":{"colour":"x"}}"#).is_err());
+
+        let mut cfg: Config = serde_json::from_str(r#"{"board":{"scheme":"plaid","panel":true}}"#).unwrap();
+        cfg.sanitize();
+        assert!(cfg.board.scheme.is_none());
+        assert_eq!(cfg.board.panel, Some(true), "only the bad value is dropped");
+        let mut cfg: Config = serde_json::from_str(r#"{"board":{"scheme":"paper"}}"#).unwrap();
+        cfg.sanitize();
+        assert_eq!(cfg.board.scheme.as_deref(), Some("paper"));
     }
 
     #[test]

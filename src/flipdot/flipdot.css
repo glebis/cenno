@@ -8,8 +8,8 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #0b0c0d;
-  color: #d9d8d3;
+  background: var(--board-frame);
+  color: var(--board-text);
   font-family: var(--cenno-font-family-default, -apple-system, system-ui, sans-serif);
   cursor: default;
   user-select: none;
@@ -23,28 +23,28 @@
   align-items: center;
   gap: 24px;
   padding: 0 24px;
-  background: linear-gradient(#232527, #1a1c1d);
-  box-shadow: inset 0 1px #34373a, inset 0 -1px #0a0b0b;
+  background: linear-gradient(rgb(255 255 255 / 0.025), rgb(0 0 0 / 0.12)) var(--board-strip);
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.08), inset 0 -1px rgb(0 0 0 / 0.5);
   font-size: var(--cenno-type-caption, 13px);
-  color: #b9b8b2;
+  color: var(--board-dim);
 }
 /* The title sits left: a camera notch can cover the middle of the top strip. */
 header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
-.interview__name { color: #ecebe6; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.interview__name { color: var(--board-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .interview__tools { display: flex; gap: 8px; justify-content: flex-end; }
 .interview__strip button {
   min-height: 30px;
   padding: 0 12px;
-  border: 1px solid #4a4e52;
+  border: 1px solid var(--board-line);
   border-radius: 6px;
   background: none;
-  color: #ecebe6;
+  color: var(--board-text);
   font: inherit;
   cursor: pointer;
 }
-.interview__strip button:hover { background: #33373a; }
-.interview__strip button[aria-pressed="true"] { background: #ecebe6; color: #17191a; }
-.interview__strip kbd { margin-left: 6px; font: inherit; color: #a3a29c; }
+.interview__strip button:hover { background: color-mix(in srgb, var(--board-text) 12%, transparent); }
+.interview__strip button[aria-pressed="true"] { background: var(--board-text); color: var(--board-strip); }
+.interview__strip kbd { margin-left: 6px; font: inherit; color: var(--board-dim); }
 .interview__body { max-height: 40px; overflow-y: auto; line-height: 1.4; }
 .interview__hint { grid-column: 3; text-align: right; }
 
@@ -59,11 +59,11 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 /* Focus is drawn in discs (a doubled outline); this ring is the safety net for
    keyboard users who need more than that. */
-.interview__zone:focus-visible { outline: 2px solid #ecebe6; outline-offset: 5px; border-radius: 6px; }
+.interview__zone:focus-visible { outline: 2px solid var(--board-text); outline-offset: 5px; border-radius: 6px; }
 
 /* Split-flap rows don't turn for a passing pointer; a lamp lights the row. */
 .interview__zone--lit { border-radius: 6px; transition: background-color 160ms ease-out; }
-.interview__zone--lit:hover, .interview__zone--lit:focus-visible { background: rgb(255 236 200 / 0.13); }
+.interview__zone--lit:hover, .interview__zone--lit:focus-visible { background: var(--board-lit); }
 .interview__zone--lit:focus-visible { outline-offset: 2px; }
 
 /* The real field: takes keys, dictation and VoiceOver. Its text is shown by

@@ -14,6 +14,7 @@
  * the invokes fail and we fall back to built-in defaults.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { schemeName, type SchemeName } from "./flipdot/schemes";
 
 /** A custom widget template — the desugar `input` shape it expands to. */
 export interface WidgetTemplate {
@@ -35,7 +36,7 @@ export interface RawTtsConfig {
 export interface RawBoardConfig {
   style?: string;
   panel?: boolean;
-  disc?: string;
+  scheme?: string;
   sound?: boolean;
 }
 
@@ -44,8 +45,8 @@ export interface BoardConfig {
   style: "flip-dot" | "split-flap";
   /** Show questions on a board in the small panel too (full screen always does). */
   panel: boolean;
-  /** Painted face of the flip-dot discs. */
-  disc: "white" | "yellow";
+  /** Colours of the board and the strips around it. */
+  scheme: SchemeName;
   sound: boolean;
 }
 
@@ -125,7 +126,7 @@ function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
   return {
     style: raw?.style === "split-flap" ? "split-flap" : "flip-dot",
     panel: raw?.panel === true,
-    disc: raw?.disc === "yellow" ? "yellow" : "white",
+    scheme: schemeName(raw?.scheme),
     sound: raw?.sound === true,
   };
 }

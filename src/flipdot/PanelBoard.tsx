@@ -5,7 +5,7 @@ import { flapTitle } from "../splitflap/compose";
 import { fitFlaps, SplitFlapBoard } from "../splitflap/SplitFlapBoard";
 import { composeTitle } from "./screen";
 import { fitBoard, FlipBoard } from "./FlipBoard";
-import type { Paint } from "./renderer";
+import type { SchemeName } from "./schemes";
 import "./flipdot.css";
 
 /** Discs, or letters, across the panel at its built-in width of 420. */
@@ -24,11 +24,12 @@ export function panelBoardFits(title: string, style: BoardConfig["style"]): bool
 interface BandProps {
   title: string;
   width: number;
+  scheme: SchemeName;
   sound: boolean;
   onUnavailable: () => void;
 }
 
-function DiscBand({ title, width, paint, ...rest }: BandProps & { paint: Paint }) {
+function DiscBand({ title, width, ...rest }: BandProps) {
   const { layout, picture, height } = useMemo(() => {
     const dpr = window.devicePixelRatio || 1;
     const across = Math.max(DISCS, Math.round(width / 3.5));
@@ -37,7 +38,7 @@ function DiscBand({ title, width, paint, ...rest }: BandProps & { paint: Paint }
     const height = Math.round(picture.rows * pitch);
     return { layout: { ...fitBoard(width, height, across, dpr), rows: picture.rows, originY: 0 }, picture, height };
   }, [title, width]);
-  return <FlipBoard width={width} height={height} layout={layout} picture={picture} mode="sweep" paint={paint} {...rest} />;
+  return <FlipBoard width={width} height={height} layout={layout} picture={picture} mode="sweep" {...rest} />;
 }
 
 function LetterBand({ title, width, ...rest }: BandProps) {
@@ -51,10 +52,10 @@ function LetterBand({ title, width, ...rest }: BandProps) {
   return <SplitFlapBoard width={width} height={height} layout={layout} picture={picture} mode="lines" {...rest} />;
 }
 
-export function PanelBoard({ title, style, paint, sound, onUnavailable }: {
+export function PanelBoard({ title, style, scheme, sound, onUnavailable }: {
   title: string;
   style: BoardConfig["style"];
-  paint: Paint;
+  scheme: SchemeName;
   sound: boolean;
   onUnavailable: () => void;
 }) {
@@ -64,11 +65,11 @@ export function PanelBoard({ title, style, paint, sound, onUnavailable }: {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const band = { title, width, sound, onUnavailable };
+  const band = { title, width, scheme, sound, onUnavailable };
   return (
     <div className="prompt-panel__board">
       <h2 className="prompt-panel__board-title">{title}</h2>
-      {style === "split-flap" ? <LetterBand {...band} /> : <DiscBand {...band} paint={paint} />}
+      {style === "split-flap" ? <LetterBand {...band} /> : <DiscBand {...band} />}
     </div>
   );
 }
