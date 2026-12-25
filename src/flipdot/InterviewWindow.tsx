@@ -12,16 +12,18 @@
  * without a dot font, very long text) use the ordinary panel in the middle of
  * a dark board, so a run never gets stuck.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import PromptPanel, { type Prompt, type Via } from "../PromptPanel";
 import { toPrompt, type PromptEvent } from "../promptEvent";
 import { nextNotedWord } from "../notedWords";
-import { getBoard } from "../userConfig";
+import { resolvePanelColor } from "../panelColor";
+import { getAgentColors, getBoard } from "../userConfig";
 import { useVoiceDictation } from "../voice";
 import { stashHandover } from "./handover";
 import { Bitmap, type WriteMode } from "./board";
+import { EnlargedPanel } from "./EnlargedPanel";
 import { fitBoard, FlipBoard, prefersReducedMotion } from "./FlipBoard";
 import { schemeStyle } from "./schemes";
 import { LINE_MS, TURN_MS } from "./motion";
@@ -73,8 +75,8 @@ export default function InterviewWindow() {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [ui, setUi] = useState<ScreenState>(IDLE);
   const [ending, setEnding] = useState<string | null>(null);
-  const [plain, setPlain] = useState(false);
-  const [sound, setSound] = useState(config.sound);
+  const [plain, setPlain] = useState(config.style === "plain");
+  const [sound, setSound] = useState(config.sound !== "off");
   const [problem, setProblem] = useState<string | null>(null);
   const [mode, setMode] = useState<WriteMode>("lines");
   const lastInput = useRef(Date.now());
@@ -299,8 +301,19 @@ export default function InterviewWindow() {
             ? "Press 1 or 2"
             : `Press 1 to ${Math.min(9, screen.zones.length - 1)}`;
 
+  // Without a board, the whole screen takes the colour the panel would have.
+  const surface =
+    config.style === "plain"
+      ? resolvePanelColor({ agent: prompt?.agent, flow: prompt?.flow, overrides: getAgentColors() })
+      : null;
+
   return (
-    <main className="interview" style={schemeStyle(config.scheme)}>
+    <main
+      className={surface ? "interview interview--panel" : "interview"}
+      data-flow={surface?.flow}
+      data-agent-color={surface?.fromAgent ? "true" : undefined}
+      style={!surface ? schemeStyle(config.scheme) : surface.surface ? ({ "--cenno-surface": surface.surface } as CSSProperties) : undefined}
+    >
       <header className="interview__strip" style={{ height: TOP }}>
         <span className="interview__name">{prompt?.seq?.title ?? prompt?.agent ?? "cenno"}</span>
         <span>{steps && ending === null ? `Question ${steps.step} of ${steps.total}` : ""}</span>
@@ -333,7 +346,7 @@ export default function InterviewWindow() {
             scheme={config.scheme}
             mode={mode}
             rowDelay={screen?.rowDelay}
-            sound={sound}
+            volume={sound ? config.volume : 0}
             onUnavailable={() => setPlain(true)}
           />
         )}
@@ -346,7 +359,7 @@ export default function InterviewWindow() {
             mode={mode}
             rowDelay={screen?.rowDelay}
             scheme={config.scheme}
-            sound={sound}
+            volume={sound ? config.volume : 0}
             onUnavailable={() => setPlain(true)}
           />
         )}
@@ -405,7 +418,7 @@ export default function InterviewWindow() {
           </section>
         )}
         {fallback && prompt && (
-          <div className="interview__plain">
+          <EnlargedPanel key={prompt.id} width={view.w} height={boardH} typing={startsWriting(prompt) || prompt.input?.kind === "secret"}>
             <PromptPanel
               key={prompt.id}
               prompt={prompt}
@@ -415,7 +428,7 @@ export default function InterviewWindow() {
               onDismiss={leave}
               onAudioPlayingChange={(playing) => void call("mark_audio_playing", { id: prompt.id, playing })}
             />
-          </div>
+          </EnlargedPanel>
         )}
       </div>
 

@@ -20,8 +20,13 @@ All notable changes to cenno are documented here. The format follows
   row, like a departure board.
 - **Six colour schemes for both boards**, chosen in Settings: classic, signal,
   amber, phosphor, rail and paper.
+- **A plain full screen**, for those who prefer no board: the usual small panel,
+  enlarged in proportion.
 - **A board in the small panel**, off by default, and an optional quiet clatter
   made of recorded single hits.
+- **Settings for full screen and sound**: which runs are offered full screen
+  (suggested by the agent, every run, or none), the look, where the board may be
+  heard, and how loud.
 
 ### Fixed
 

@@ -12,6 +12,7 @@ import { PANEL_MIN_HEIGHT } from "./panelResize";
 import {
   CONFIG_CHANGED_EVENT,
   getAgentColors,
+  getBoard,
   getTts,
   refreshUserConfig,
 } from "./userConfig";
@@ -640,7 +641,10 @@ function App() {
   }
 
   const seq = active?.prompt.seq;
-  const offering = !!seq?.full_screen && seq.run !== panelRun;
+  // At most once per run, on its first question.
+  const { fullScreen } = getBoard();
+  const offering =
+    !!seq && seq.run !== panelRun && (fullScreen === "every" ? seq.index === 0 : fullScreen === "suggested" && !!seq.full_screen);
 
   // sound-out: speak the prompt aloud when it appears, gated by urgency +
   // ~/.cenno config. Called before the early returns so hook order stays

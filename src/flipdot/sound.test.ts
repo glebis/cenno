@@ -23,6 +23,13 @@ it("stays in range however much moves at once", () => {
   }
 });
 
+it("follows the volume", () => {
+  const peak = (volume: number) => Math.max(...renderClatter([0, 5, 9], 0, 8000, "disc", samples, volume));
+  expect(peak(0.2)).toBeLessThan(peak(0.5));
+  expect(peak(0.5)).toBeLessThan(peak(1));
+  expect(peak(0)).toBe(0);
+});
+
 it("is silent when nothing moves", () => {
   expect(renderClatter([], 0, 8000)).toHaveLength(0);
 });

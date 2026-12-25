@@ -7,7 +7,7 @@ import App, { sweepForeignDrafts } from "./App";
 import InterviewWindow from "./flipdot/InterviewWindow";
 import SettingsWindow from "./SettingsWindow";
 import HelpWindow from "./HelpWindow";
-import { loadUserConfig } from "./userConfig";
+import { loadUserConfig, refreshUserConfig } from "./userConfig";
 
 // One frontend bundle serves four windows. The `main` window is the floating
 // prompt panel (App); `settings` and `help` (both opened from the tray) and
@@ -34,4 +34,6 @@ function mount() {
 
 // Apply external config (~/.cenno tokens + widgets) before first paint so the
 // theme override and custom widgets are in place; never block startup on it.
-loadUserConfig().finally(mount);
+// That is the snapshot from launch. A later window, such as the full-screen
+// interview, also takes over what was changed in Settings since.
+loadUserConfig().then(refreshUserConfig).finally(mount);

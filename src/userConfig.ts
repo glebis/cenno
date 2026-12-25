@@ -37,18 +37,28 @@ export interface RawBoardConfig {
   style?: string;
   panel?: boolean;
   scheme?: string;
-  sound?: boolean;
+  sound?: string;
+  volume?: number;
+  full_screen?: string;
 }
 
 /** Resolved settings of the mechanical boards (flip-dot, split-flap). */
 export interface BoardConfig {
-  style: "flip-dot" | "split-flap";
+  /** "plain" has no board: full screen shows the small panel, enlarged. */
+  style: "flip-dot" | "split-flap" | "plain";
   /** Show questions on a board in the small panel too (full screen always does). */
   panel: boolean;
   /** Colours of the board and the strips around it. */
   scheme: SchemeName;
-  sound: boolean;
+  /** Where the board may be heard. */
+  sound: "off" | "full-screen" | "everywhere";
+  /** Loudness of the board, 0 to 1. */
+  volume: number;
+  /** Which runs are offered full screen: those an agent suggests, every one, or none. */
+  fullScreen: "suggested" | "every" | "never";
 }
+
+export const DEFAULT_VOLUME = 0.5;
 
 export interface UserConfig {
   panel?: unknown;
@@ -122,12 +132,14 @@ export async function readFreshTts(): Promise<ResolvedTtsConfig> {
   return cachedTts;
 }
 
-function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
+export function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
   return {
-    style: raw?.style === "split-flap" ? "split-flap" : "flip-dot",
+    style: raw?.style === "split-flap" || raw?.style === "plain" ? raw.style : "flip-dot",
     panel: raw?.panel === true,
     scheme: schemeName(raw?.scheme),
-    sound: raw?.sound === true,
+    sound: raw?.sound === "full-screen" || raw?.sound === "everywhere" ? raw.sound : "off",
+    volume: typeof raw?.volume === "number" ? Math.min(1, Math.max(0, raw.volume)) : DEFAULT_VOLUME,
+    fullScreen: raw?.full_screen === "every" || raw?.full_screen === "never" ? raw.full_screen : "suggested",
   };
 }
 

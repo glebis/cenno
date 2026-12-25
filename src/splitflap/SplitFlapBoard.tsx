@@ -28,7 +28,7 @@ export function fitFlaps(width: number, height: number, across: number, dpr = 1)
   return { cols, rows, pitch, pitchY, ratio, originX: (width - cols * pitch) / 2, originY: (height - rows * pitchY) / 2 };
 }
 
-export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay, scheme, sound = false, onUnavailable }: {
+export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay, scheme, volume = 0, onUnavailable }: {
   width: number;
   height: number;
   layout: BoardLayout & { pitchY: number };
@@ -37,7 +37,8 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
   /** Start delay per row. */
   rowDelay?: Float32Array;
   scheme: SchemeName;
-  sound?: boolean;
+  /** Loudness of the clatter, 0 to 1; 0 is silent. */
+  volume?: number;
   /** No WebGL 2, or the context was lost: show plain text instead. */
   onUnavailable?: () => void;
 }) {
@@ -91,7 +92,7 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
     };
     const now = performance.now();
     const landings = f.write(picture, now, how, rowDelay);
-    if (sound) playClatter(landings, now, "flap");
+    playClatter(landings, now, volume, "flap");
     const tick = () => {
       const moving = f.step(performance.now());
       r.draw(f.cells, f.cols, f.rows, geometry, scheme);
@@ -99,7 +100,7 @@ export function SplitFlapBoard({ width, height, layout, picture, mode, rowDelay,
     };
     cancelAnimationFrame(frame.current);
     tick();
-    // `mode`, `rowDelay` and `sound` describe this write; changing them alone
+    // `mode`, `rowDelay` and `volume` describe this write; changing them alone
     // redraws nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picture, layout, width, height, scheme]);

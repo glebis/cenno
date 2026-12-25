@@ -25,7 +25,7 @@ interface BandProps {
   title: string;
   width: number;
   scheme: SchemeName;
-  sound: boolean;
+  volume: number;
   onUnavailable: () => void;
 }
 
@@ -52,11 +52,11 @@ function LetterBand({ title, width, ...rest }: BandProps) {
   return <SplitFlapBoard width={width} height={height} layout={layout} picture={picture} mode="lines" {...rest} />;
 }
 
-export function PanelBoard({ title, style, scheme, sound, onUnavailable }: {
+export function PanelBoard({ title, style, scheme, volume, onUnavailable }: {
   title: string;
   style: BoardConfig["style"];
   scheme: SchemeName;
-  sound: boolean;
+  volume: number;
   onUnavailable: () => void;
 }) {
   const [width, setWidth] = useState(window.innerWidth);
@@ -65,7 +65,7 @@ export function PanelBoard({ title, style, scheme, sound, onUnavailable }: {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const band = { title, width, scheme, sound, onUnavailable };
+  const band = { title, width, scheme, volume, onUnavailable };
   return (
     <div className="prompt-panel__board">
       <h2 className="prompt-panel__board-title">{title}</h2>

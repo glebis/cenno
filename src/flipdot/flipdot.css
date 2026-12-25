@@ -91,12 +91,29 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
   display: grid;
   place-items: center;
 }
-.interview__plain .prompt-panel {
-  width: min(620px, 90vw);
+.interview__enlarged .prompt-panel {
   height: auto;
-  min-height: 260px;
-  max-height: 86%;
+  min-height: 240px;
+  max-height: var(--panel-max);
   border-radius: 14px;
+}
+
+/* Never squeezed: its height tells how far the panel can be enlarged. */
+.interview__enlarged .prompt-panel__content { flex: 1 0 auto; }
+
+/* Full screen without a board: the panel's own colour from edge to edge. */
+.interview--panel {
+  --board-strip: transparent;
+  --board-frame: var(--cenno-surface);
+  --board-line: var(--cenno-line-control);
+  --board-text: var(--cenno-text);
+  --board-dim: var(--cenno-text-dim);
+}
+.interview--panel .interview__strip { background: none; box-shadow: none; }
+.interview--panel .interview__enlarged { animation: interview-appear 320ms ease-out; }
+@keyframes interview-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .interview--panel .interview__enlarged { animation: none; }
 }
 
 /* Small panel: the board is the title band, edge to edge under the header. */

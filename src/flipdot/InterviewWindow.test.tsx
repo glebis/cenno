@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getBoard } from "../userConfig";
+import { panelScale } from "./EnlargedPanel";
 import InterviewWindow from "./InterviewWindow";
 
 const m = vi.hoisted(() => ({
@@ -49,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, scheme: "classic", sound: false });
+  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested" });
 });
 
 describe("InterviewWindow", () => {
@@ -93,8 +94,33 @@ describe("InterviewWindow", () => {
     expect(calls("answer_prompt")[1][1]).toMatchObject({ id: "p_1", answer: "yes" });
   });
 
+  it("shows the ordinary panel when the plain look is chosen", async () => {
+    vi.mocked(getBoard).mockReturnValue({ style: "plain", panel: false, scheme: "classic", sound: "everywhere", volume: 0.5, fullScreen: "suggested" });
+    m.current = event(0, "confirm", "Outside?", true);
+    const { container } = render(<InterviewWindow />);
+    await wait(100);
+    expect(container.querySelector(".prompt-panel__content")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Sound/ })).toBeNull();
+    // Leaving is not dismissing: only the way back to the small panel is offered.
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Small panel/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /yes/i }));
+    await wait(400);
+    expect(calls("answer_prompt")[0][1]).toMatchObject({ id: "p_0", answer: "yes" });
+    await wait(4000);
+    expect(calls("interview_close")).toHaveLength(1);
+  });
+
+  it("enlarges in proportion, but never past the screen or below the small panel", () => {
+    expect(panelScale(1512, 900, 260)).toBeCloseTo((900 * 0.96) / 340);
+    expect(panelScale(1512, 900, 560) * 560).toBeLessThanOrEqual(900);
+    expect(panelScale(800, 1200, 260) * 420).toBeLessThanOrEqual(800);
+    expect(panelScale(3840, 2160, 260)).toBe(3);
+    expect(panelScale(1512, 900, 4000)).toBe(1);
+  });
+
   it("runs the same way on the split-flap board", async () => {
-    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, scheme: "classic", sound: false });
+    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested" });
     m.current = event(0, "confirm", "Outside?");
     render(<InterviewWindow />);
     await wait(100);

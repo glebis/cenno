@@ -1,8 +1,9 @@
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App, { ANSWERED_LINGER_MS, draftFingerprint, draftKey } from "./App";
 import { NOTED_WORDS } from "./notedWords";
+import { refreshUserConfig } from "./userConfig";
 
 /** The confirmation card, if shown. Its text rotates through NOTED_WORDS,
  *  so tests assert membership rather than the literal "noted.". */
@@ -489,6 +490,27 @@ describe("full-screen offer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Answer here" }));
     expect(screen.getByText("First question?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  });
+
+  it("offers every run, or none, when Settings say so", async () => {
+    const plain = offer();
+    plain.seq.full_screen = false;
+    const set = async (full_screen: string) => {
+      vi.mocked(invoke).mockResolvedValueOnce({ board: { full_screen } });
+      await refreshUserConfig();
+    };
+    await set("every");
+    await renderApp();
+    emitPrompt(plain);
+    expect(screen.getByRole("button", { name: "Begin" })).toBeTruthy();
+    cleanup();
+
+    await set("never");
+    await renderApp();
+    emitPrompt(offer());
+    expect(screen.queryByRole("button", { name: "Begin" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy();
+    await set("suggested");
   });
 
   it("Later ends the run unanswered", async () => {

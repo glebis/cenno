@@ -113,7 +113,7 @@ function synthesise(out: Float32Array, { events, pulses, now, rate, kind }: Mix)
   }
 }
 
-export function renderClatter(pulses: number[], now: number, rate: number, kind: Clatter = "disc", samples: Samples | null = samplesOf(kind)): Float32Array {
+export function renderClatter(pulses: number[], now: number, rate: number, kind: Clatter = "disc", samples: Samples | null = samplesOf(kind), volume = 0.5): Float32Array {
   if (pulses.length === 0) return new Float32Array(0);
   const step = Math.max(1, pulses.length / MAX_EVENTS);
   const end = pulses.reduce((a, b) => Math.max(a, b), 0) - now + TURN_MS * 1.1 + 80;
@@ -123,18 +123,20 @@ export function renderClatter(pulses: number[], now: number, rate: number, kind:
   const mix = { events, pulses, now, rate, kind };
   if (samples) mixSamples(out, mix, samples);
   else synthesise(out, mix);
-  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]);
+  // Half volume is the level the hits are mixed for; louder is rounded off,
+  // never clipped.
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * volume * 2);
   return out;
 }
 
 let context: AudioContext | null = null;
 
-export function playClatter(pulses: number[], now: number, kind: Clatter = "disc"): void {
-  if (pulses.length === 0 || typeof AudioContext === "undefined") return;
+export function playClatter(pulses: number[], now: number, volume: number, kind: Clatter = "disc"): void {
+  if (pulses.length === 0 || volume <= 0 || typeof AudioContext === "undefined") return;
   try {
     context ??= new AudioContext();
     void context.resume();
-    const samples = renderClatter(pulses, now, context.sampleRate, kind);
+    const samples = renderClatter(pulses, now, context.sampleRate, kind, samplesOf(kind), volume);
     const buffer = context.createBuffer(1, samples.length, context.sampleRate);
     buffer.getChannelData(0).set(samples);
     const source = context.createBufferSource();
@@ -145,4 +147,13 @@ export function playClatter(pulses: number[], now: number, kind: Clatter = "disc
     // The board is complete without sound; never let audio break a prompt.
     console.warn("board sound unavailable:", e);
   }
+}
+
+/** What one line of writing sounds like, for Settings. */
+export function playSample(volume: number, kind: Clatter): void {
+  const flap = kind === "flap";
+  // Discs run along the line in a sweep; flaps start together and stop raggedly.
+  const pulses = Array.from({ length: flap ? 60 : 160 }, (_, i) =>
+    flap ? (i % 7) * 58 + noise(i, 3) * 12 : i * 4 + noise(i, 3) * 6);
+  playClatter(pulses, 0, volume, kind);
 }

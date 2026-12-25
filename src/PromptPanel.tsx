@@ -261,7 +261,7 @@ export default function PromptPanel({
   const [boardFailed, setBoardFailed] = useState(false);
   const board = getBoard();
   const onBoard =
-    board.panel && !embedded && !boardFailed && prompt.a2ui == null && panelBoardFits(prompt.title, board.style);
+    board.panel && board.style !== "plain" && !embedded && !boardFailed && prompt.a2ui == null && panelBoardFits(prompt.title, board.style);
 
   const { surface, fallback } = useMemo(
     () => {
@@ -489,14 +489,17 @@ export default function PromptPanel({
             </svg>
           </button>
         )}
-        <button
-          type="button"
-          className="prompt-panel__dismiss"
-          aria-label="Dismiss"
-          onClick={() => onDismiss?.(prompt.id)}
-        >
-          ✕
-        </button>
+        {/* The full-screen window has its own way out, which only leaves. */}
+        {!embedded && (
+          <button
+            type="button"
+            className="prompt-panel__dismiss"
+            aria-label="Dismiss"
+            onClick={() => onDismiss?.(prompt.id)}
+          >
+            ✕
+          </button>
+        )}
       </div>
       {/* Measurement wrapper (flex:none → always its natural height); the
           root itself is 100vh so its scrollHeight can't size DOWN.
@@ -505,7 +508,7 @@ export default function PromptPanel({
           on body text into a window drag. Root + top strip cover dragging. */}
       <div ref={contentRef} className="prompt-panel__content">
         {onBoard && (
-          <PanelBoard title={prompt.title} style={board.style} scheme={board.scheme} sound={board.sound && !prompt.muted}
+          <PanelBoard title={prompt.title} style={board.style} scheme={board.scheme} volume={board.sound === "everywhere" && !prompt.muted ? board.volume : 0}
             onUnavailable={() => setBoardFailed(true)} />
         )}
         {/* Audio sits above the body, below the title — the clip is part of the

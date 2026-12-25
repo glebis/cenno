@@ -178,19 +178,31 @@ pub struct SecretsConfig {
 /// Same names as `SCHEMES` in src/flipdot/schemes.ts, whose test compares them.
 pub const BOARD_SCHEMES: [&str; 6] = ["classic", "signal", "amber", "phosphor", "rail", "paper"];
 
+pub const BOARD_STYLES: [&str; 3] = ["flip-dot", "split-flap", "plain"];
+pub const BOARD_SOUND: [&str; 3] = ["off", "full-screen", "everywhere"];
+pub const BOARD_FULL_SCREEN: [&str; 3] = ["suggested", "every", "never"];
+
 /// The mechanical boards (docs/design/FLIPDOT.md, docs/design/SPLITFLAP.md).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BoardConfig {
-    /// "flip-dot" (built-in) or "split-flap".
+    /// One of [`BOARD_STYLES`] (built-in: "flip-dot"). "plain" has no board:
+    /// full screen shows the small panel, enlarged.
     pub style: Option<String>,
     /// Set questions on a board in the small panel too (built-in:
     /// false). The full-screen interview always uses the board.
     pub panel: Option<bool>,
     /// Colour scheme, one of [`BOARD_SCHEMES`] (built-in: "classic").
     pub scheme: Option<String>,
-    /// Quiet clatter as the board changes (built-in: false).
-    pub sound: Option<bool>,
+    /// Where the board clatters as it changes, one of [`BOARD_SOUND`]
+    /// (built-in: "off").
+    pub sound: Option<String>,
+    /// Loudness of the clatter, 0 to 1 (built-in: 0.5).
+    pub volume: Option<f64>,
+    /// Which question runs are offered full screen, one of
+    /// [`BOARD_FULL_SCREEN`] (built-in: "suggested", when the agent asks for
+    /// it). The user still starts each one.
+    pub full_screen: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -224,7 +236,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Drop an unknown board scheme and invalid per-agent color entries (`~/.cenno` is hand-editable).
+    /// Drop unknown board choices and invalid per-agent color entries (`~/.cenno` is hand-editable).
     /// Hex-only is a hard requirement: the webview puts the value straight
     /// into a CSS variable and checks white-text contrast on it, so a typo
     /// must never reach the panel. Keys are trimmed; empty keys are dropped.
@@ -245,12 +257,19 @@ impl Config {
                 }
             })
             .collect();
-        if let Some(scheme) = self.board.scheme.take() {
-            if BOARD_SCHEMES.contains(&scheme.as_str()) {
-                self.board.scheme = Some(scheme);
-            } else {
-                eprintln!("cenno: ignoring unknown board scheme {scheme:?} (want one of {BOARD_SCHEMES:?})");
+        let board = &mut self.board;
+        for (name, value, known) in [
+            ("style", &mut board.style, &BOARD_STYLES[..]),
+            ("scheme", &mut board.scheme, &BOARD_SCHEMES[..]),
+            ("sound", &mut board.sound, &BOARD_SOUND[..]),
+            ("full_screen", &mut board.full_screen, &BOARD_FULL_SCREEN[..]),
+        ] {
+            if let Some(bad) = value.take_if(|v| !known.contains(&v.as_str())) {
+                eprintln!("cenno: ignoring unknown board {name} {bad:?} (want one of {known:?})");
             }
+        }
+        if let Some(bad) = board.volume.take_if(|v| !(0.0..=1.0).contains(v)) {
+            eprintln!("cenno: ignoring board volume {bad} (want 0 to 1)");
         }
     }
 
@@ -366,6 +385,18 @@ mod tests {
         let mut cfg: Config = serde_json::from_str(r#"{"board":{"scheme":"paper"}}"#).unwrap();
         cfg.sanitize();
         assert_eq!(cfg.board.scheme.as_deref(), Some("paper"));
+
+        let mut cfg: Config =
+            serde_json::from_str(r#"{"board":{"style":"neon","sound":"loud","volume":3,"full_screen":"always"}}"#).unwrap();
+        cfg.sanitize();
+        assert!(cfg.board.style.is_none() && cfg.board.sound.is_none() && cfg.board.volume.is_none() && cfg.board.full_screen.is_none());
+        let mut cfg: Config =
+            serde_json::from_str(r#"{"board":{"style":"plain","sound":"full-screen","volume":0.2,"full_screen":"never"}}"#).unwrap();
+        cfg.sanitize();
+        assert_eq!(cfg.board.style.as_deref(), Some("plain"));
+        assert_eq!(cfg.board.sound.as_deref(), Some("full-screen"));
+        assert_eq!(cfg.board.volume, Some(0.2));
+        assert_eq!(cfg.board.full_screen.as_deref(), Some("never"));
     }
 
     #[test]

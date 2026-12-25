@@ -284,6 +284,8 @@ select {
   cursor: text;
 }
 
+.sw__field input[type="range"] { width: 100%; accent-color: var(--sw-text); cursor: pointer; }
+
 select:focus,
 .sw__field input[type="text"]:focus {
   outline: none;
