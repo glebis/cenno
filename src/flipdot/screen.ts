@@ -38,11 +38,20 @@ export interface ScreenState {
 
 export const IDLE: ScreenState = { writing: false, draft: "", active: null, pressed: null };
 
+/** A place on the board, in cells. */
+export interface Spot {
+  x: number;
+  y: number;
+  h: number;
+}
+
 export interface Screen {
   picture: Bitmap;
   zones: Zone[];
   /** When each row is written: the question first, then the answers. */
   rowDelay: Float32Array;
+  /** Where the typing is, so that macOS puts its input bubbles there. */
+  caret?: Spot;
 }
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7];
@@ -105,6 +114,8 @@ interface Block {
   height: number;
   /** Draws with its first row at `top` and returns its zones. */
   draw: (pic: Bitmap, top: number) => Zone[];
+  /** The typing cursor, its row counted from the block's top. */
+  caret?: Spot;
 }
 
 /** Boxes in rows, left to right; null when one is wider than the board. */
@@ -166,14 +177,15 @@ function answers(prompt: Prompt, state: ScreenState, x: number, width: number, r
     );
     if (!actions) return null;
     const h = shown * lineHeight(size) + 4;
+    const last = lines[lines.length - 1];
+    const caret = { x: x + (last ? textWidth(last, size) + 2 : 0), y: (lines.length - 1) * lineHeight(size), h: f.cap };
     return {
       height: h + 4 + actions.height,
+      caret,
       draw: (pic, top) => {
         lines.forEach((l, i) => drawText(pic.set, l, size, x, top + i * lineHeight(size)));
-        const last = lines[lines.length - 1];
-        const cursor = x + (last ? textWidth(last, size) + 2 : 0);
         // A solid cursor. A blinking one would keep real discs clattering.
-        pic.fill(cursor, top + (lines.length - 1) * lineHeight(size), 2, f.cap);
+        pic.fill(caret.x, top + caret.y, 2, caret.h);
         for (let i = 0; i < width; i += 2) pic.set(x + i, top + h - 1);
         return actions.draw(pic, top + h + 4);
       },
@@ -255,7 +267,8 @@ export function composeQuestion(prompt: Prompt, state: ScreenState, cols: number
       [...new Set([blockTop, ...zones.map((z) => z.y)])].sort((a, b) => a - b).map((y) => y - 1),
     );
     if (progress && prompt.progress) drawProgress(pic, prompt.progress, mx, width, rows - my - 2);
-    return { picture: pic, zones, rowDelay };
+    const caret = block.caret && { ...block.caret, y: blockTop + block.caret.y };
+    return { picture: pic, zones, rowDelay, caret };
   }
   return null;
 }

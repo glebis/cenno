@@ -285,6 +285,8 @@ export default function InterviewWindow() {
 
   const fallback = prompt !== null && ending === null && (plain || screen === null);
   const steps = prompt?.progress;
+  const cellH = layout.pitchY ?? layout.pitch;
+  const caret = screen?.caret;
   const hint =
     ending !== null || !screen || plain
       ? null
@@ -313,7 +315,14 @@ export default function InterviewWindow() {
         </span>
       </header>
 
-      <div className="interview__board" style={{ height: boardH }}>
+      <div
+        className="interview__board"
+        style={{ height: boardH }}
+        // A click beside the text must not take the keyboard from it.
+        onMouseDown={(e) => {
+          if (writing && e.target !== field.current) e.preventDefault();
+        }}
+      >
         {!plain && page && layout.pitchY !== undefined && (
           <SplitFlapBoard
             width={view.w}
@@ -352,6 +361,13 @@ export default function InterviewWindow() {
                 ref={field}
                 className="interview__field"
                 aria-label={prompt.title}
+                // Its marks would be invisible, and checking costs time.
+                spellCheck={false}
+                style={caret && {
+                  left: layout.originX + caret.x * layout.pitch,
+                  top: layout.originY + caret.y * cellH,
+                  height: caret.h * cellH,
+                }}
                 value={ui.draft}
                 onChange={(e) => {
                   setMode("direct");
@@ -373,9 +389,9 @@ export default function InterviewWindow() {
                 aria-label={z.label}
                 style={{
                   left: layout.originX + z.x * layout.pitch,
-                  top: layout.originY + z.y * (layout.pitchY ?? layout.pitch),
+                  top: layout.originY + z.y * cellH,
                   width: z.w * layout.pitch,
-                  height: z.h * (layout.pitchY ?? layout.pitch),
+                  height: z.h * cellH,
                 }}
                 onPointerEnter={() => hover(z.id)}
                 onPointerLeave={() => hover(null)}

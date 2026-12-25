@@ -116,6 +116,18 @@ describe("question layout", () => {
     }
   });
 
+  it("says where the typing is, on the drawn cursor", () => {
+    const writing = (draft: string) => compose(ask({ input: { kind: "text" } }), { writing: true, draft })!;
+    const [empty, typed] = [writing(""), writing("Walk")];
+    expect(typed.caret!.x).toBeGreaterThan(empty.caret!.x);
+    for (const { picture, caret, zones } of [empty, typed]) {
+      expect(picture.get(caret!.x, caret!.y)).toBe(true);
+      expect(picture.get(caret!.x, caret!.y + caret!.h - 1)).toBe(true);
+      expect(caret!.y + caret!.h).toBeLessThan(zones[0].y);
+    }
+    expect(compose(ask())!.caret).toBeUndefined();
+  });
+
   it("offers every answer plus one's own words", () => {
     expect(compose(ask())!.zones.map((z) => z.value ?? z.id)).toEqual(["1", "2", "3", "4", "5", "6", "7", "write"]);
     expect(compose(ask({ input: { kind: "confirm" } }))!.zones.map((z) => z.value ?? z.id)).toEqual(["yes", "no", "write"]);

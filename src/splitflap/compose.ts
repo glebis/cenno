@@ -7,7 +7,7 @@
  */
 import type { Prompt } from "../PromptPanel";
 import { lineDelays } from "../flipdot/motion";
-import { boardKind, type ScreenState, type Zone } from "../flipdot/screen";
+import { boardKind, type ScreenState, type Spot, type Zone } from "../flipdot/screen";
 import { canFlap, toFlaps, wrapFlaps } from "./drum";
 import { Page } from "./flaps";
 
@@ -15,6 +15,8 @@ export interface FlapScreen {
   picture: Page;
   zones: Zone[];
   rowDelay: Float32Array;
+  /** Where the typing is; see the disc board's Screen. */
+  caret?: Spot;
 }
 
 /** Empty modules at either side. */
@@ -67,9 +69,12 @@ export function composeFlaps(prompt: Prompt, state: ScreenState, cols: number, r
     title.forEach((l, i) => page.print(x, top + i, l));
     const answers = state.writing ? writing(page, state, kind !== "text", x, y, wide, room) : choices(page, prompt, state, kind, x, y, wide, room);
     if (!answers) continue;
+    // Typing ends in the last underscore on the board; no button has one.
+    const end = state.writing ? page.chars.lastIndexOf("_") : -1;
     return {
       picture: page,
       zones: answers,
+      caret: end < 0 ? undefined : { x: end % cols, y: Math.floor(end / cols), h: 1 },
       rowDelay: lineDelays(
         rows,
         title.map((_, i) => top + i),

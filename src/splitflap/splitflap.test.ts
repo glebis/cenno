@@ -108,6 +108,8 @@ describe("departure-board layout", () => {
   it("shows the end of a long answer and writes the question first", () => {
     const s = compose(ask({ input: { kind: "text" } }), { writing: true, draft: `${"word ".repeat(90)}end` })!;
     expect(s.picture.chars.join("")).toContain("END_");
+    expect(s.picture.chars[s.caret!.y * COLS + s.caret!.x]).toBe("_");
+    expect(compose(ask())!.caret).toBeUndefined();
     const send = s.zones.find((z) => z.id === "send")!;
     expect(send.y).toBeLessThan(ROWS);
     expect(s.rowDelay[send.y]).toBeGreaterThan(s.rowDelay[1]);

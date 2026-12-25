@@ -67,13 +67,15 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
 .interview__zone--lit:focus-visible { outline-offset: 2px; }
 
 /* The real field: takes keys, dictation and VoiceOver. Its text is shown by
-   the board, so it stays invisible rather than hidden. */
+   the board, so it stays invisible rather than hidden. It is one line high and
+   sits at the drawn cursor, because macOS puts its bubbles (keyboard language,
+   accents, suggestions) beside the field's own cursor. */
 .interview__field {
   position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  height: 45%;
+  width: 2px;
   padding: 0;
+  overflow: hidden;
+  white-space: pre;
   border: 0;
   opacity: 0;
   resize: none;
