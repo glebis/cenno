@@ -22,6 +22,7 @@ import { useVoiceDictation } from "../voice";
 import { stashHandover } from "./handover";
 import { Bitmap, type WriteMode } from "./board";
 import { fitBoard, FlipBoard, prefersReducedMotion } from "./FlipBoard";
+import { LINE_MS, TURN_MS } from "./motion";
 import { boardKind, composeQuestion, composeWord, IDLE, startsWriting, type ScreenState } from "./screen";
 import "./flipdot.css";
 
@@ -67,9 +68,11 @@ export default function InterviewWindow() {
   const [plain, setPlain] = useState(false);
   const [sound, setSound] = useState(config.sound);
   const [problem, setProblem] = useState<string | null>(null);
-  const [mode, setMode] = useState<WriteMode>("sweep");
+  const [mode, setMode] = useState<WriteMode>("lines");
   const lastInput = useRef(Date.now());
   const busy = useRef(false);
+  /** When the current question started being written. */
+  const askedAt = useRef(0);
   const field = useRef<HTMLTextAreaElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const after = (ms: number, f: () => void) => {
@@ -80,8 +83,9 @@ export default function InterviewWindow() {
   const install = useCallback((event: PromptEvent) => {
     const next = toPrompt(event);
     busy.current = false;
+    askedAt.current = performance.now();
     setProblem(null);
-    setMode("sweep");
+    setMode("lines");
     setUi({ ...IDLE, writing: startsWriting(next) });
     setPrompt(next);
   }, []);
@@ -172,26 +176,6 @@ export default function InterviewWindow() {
     [prompt, finish],
   );
 
-  const press = useCallback(
-    (zone: string, value: string | undefined) => {
-      if (busy.current || !prompt) return;
-      setMode("direct");
-      if (zone === "write" || zone === "back") {
-        setUi((s) => ({ ...s, writing: zone === "write", active: null }));
-        return;
-      }
-      busy.current = true;
-      setProblem(null);
-      setUi((s) => ({ ...s, pressed: zone, active: null }));
-      const kind = prompt.input?.kind;
-      const typed = zone === "send";
-      const via: Via = !typed ? "choice" : kind === undefined || kind === "text" ? "text" : "voice_text";
-      const answer = typed ? ui.draft.trim() : (value ?? "");
-      after(PRESS_MS, () => void deliver(answer, via));
-    },
-    [prompt, ui.draft, deliver],
-  );
-
   /** Back to the small panel; the question stays open there. */
   const leave = useCallback(() => {
     if (prompt && ui.draft) stashHandover(prompt, ui.draft);
@@ -218,6 +202,41 @@ export default function InterviewWindow() {
     if (ending !== null) return ending ? composeWord(ending, layout.cols, layout.rows) : new Bitmap(layout.cols, layout.rows);
     return screen?.picture ?? new Bitmap(layout.cols, layout.rows);
   }, [screen, ending, layout]);
+
+  /**
+   * Whether a control is on the board yet. Until its discs have turned, the
+   * previous question's answers still stand there, and a quick second click
+   * meant for them would answer this one.
+   */
+  const written = (zone: string) => {
+    const z = screen?.zones.find((o) => o.id === zone);
+    if (!z || !screen || prefersReducedMotion()) return true;
+    const at = screen.rowDelay[z.y] + ((z.x + z.w) / layout.cols) * LINE_MS + TURN_MS;
+    return performance.now() - askedAt.current >= at;
+  };
+
+  const press = useCallback(
+    (zone: string, value: string | undefined) => {
+      if (busy.current || !prompt) return;
+      if (!(zone === "send" && ui.draft.trim()) && !written(zone)) return;
+      setMode("direct");
+      if (zone === "write" || zone === "back") {
+        setUi((s) => ({ ...s, writing: zone === "write", active: null }));
+        return;
+      }
+      busy.current = true;
+      setProblem(null);
+      setUi((s) => ({ ...s, pressed: zone, active: null }));
+      const kind = prompt.input?.kind;
+      const typed = zone === "send";
+      const via: Via = !typed ? "choice" : kind === undefined || kind === "text" ? "text" : "voice_text";
+      const answer = typed ? ui.draft.trim() : (value ?? "");
+      after(PRESS_MS, () => void deliver(answer, via));
+    },
+    // `written` reads only `screen` and `layout`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prompt, ui.draft, deliver, screen, layout],
+  );
 
   const writing = ui.writing && screen !== null && ending === null && !plain;
   useLayoutEffect(() => {
@@ -292,6 +311,7 @@ export default function InterviewWindow() {
             layout={layout}
             picture={picture}
             mode={mode}
+            rowDelay={screen?.rowDelay}
             paint={config.disc}
             sound={sound}
             onUnavailable={() => setPlain(true)}

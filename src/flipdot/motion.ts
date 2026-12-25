@@ -62,3 +62,29 @@ export function sweepMs(cols: number): number {
 export function pulseDelay(x: number, y: number, cols: number, rows: number): number {
   return (x / Math.max(1, cols)) * sweepMs(cols) + (y / Math.max(1, rows)) * 46;
 }
+
+/** Time for the write to run along one line of text. */
+export const LINE_MS = 260;
+/** Between the starts of two lines. */
+const LINE_STEP_MS = 85;
+/** Extra rest after the question, before its answers. */
+const ANSWER_PAUSE_MS = 170;
+/** Many lines share this budget, so a full board is no slower to appear. */
+const MAX_STEPS_MS = 430;
+
+/**
+ * Start delay for every row when a question is written line by line: the
+ * question first, a short rest, then the answers. `question` and `answers`
+ * hold the first row of each line. Rows above the first line go with it.
+ */
+export function lineDelays(rows: number, question: number[], answers: number[]): Float32Array {
+  const starts = [...question, ...answers];
+  const step = Math.min(LINE_STEP_MS, MAX_STEPS_MS / Math.max(1, starts.length - 1));
+  const out = new Float32Array(rows);
+  for (let y = 0; y < rows; y++) {
+    let line = 0;
+    while (line + 1 < starts.length && starts[line + 1] <= y) line++;
+    out[y] = line * step + (line >= question.length ? ANSWER_PAUSE_MS : 0);
+  }
+  return out;
+}

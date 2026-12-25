@@ -9,7 +9,10 @@ optionally, for the question in the small panel. Code: `src/flipdot/`,
 
 - **An agent never takes the screen.** `surface: "full_screen"` only makes the
   panel offer it. The window opens on the user's click.
-- **Nobody waits for an animation.** Every control works from the first frame.
+- **Nobody waits for an animation.** You can type from the first frame, and each
+  answer works as soon as it is drawn, within about a second. Not sooner: until
+  then the previous answers still stand there, and a double click would land on
+  the wrong question.
 - **Only what changes moves.** The board is never blanked between questions, so
   discs that stay the same stay still. The grain of the board is fixed for a
   display. The cursor doesn't blink.
@@ -24,7 +27,7 @@ optionally, for the question in the small panel. Code: `src/flipdot/`,
 | Detail | On hardware | Here |
 | --- | --- | --- |
 | Turn | half turn in about 60–70 ms, then uneven bounces ([Hackaday, 2023](https://hackaday.com/2023/03/03/a-close-look-at-how-flip-dot-displays-really-work)) | same curve at about half speed, otherwise it is over in four frames |
-| Order | the controller writes column by column | a crisp, slightly slanted front crosses the board |
+| Order | the controller writes column by column | titles and the closing word: a crisp, slightly slanted front crosses the board. A new question is written line by line, see below |
 | Disc | round, on a diagonal axle, with two bites for the coil posts | the same, with bevel, axle line and shadow |
 | Surface | matt paint, satin black back, wells in a black carrier | lit by one lamp, upper left; every disc rests at its own tiny tilt |
 | Modules | panels of 28 × 14 discs | hairline joints at that spacing |
@@ -32,6 +35,16 @@ optionally, for the question in the small panel. Code: `src/flipdot/`,
 Everything is one WebGL 2 fragment shader (`renderer.ts`) that reads each disc's
 angle from a texture. The motion runs on the CPU (`motion.ts`, `board.ts`). At
 rest nothing is drawn.
+
+## Rhythm of a new question
+
+The question is written first, then, after a short rest, its answers line by
+line, all started within a second. This is borrowed from split-flap departure
+boards, not from flip-dots. A Solari board shown at MoMA moved its flights up a
+row and [changed the top five rows before the bottom four](https://www.moma.org/interactives/exhibitions/2011/talktome/blog/2011/09/hacking-the-solari/).
+There was no standard delay: Krone controllers could also start every module on
+one command. Here the order helps reading, because the eye arrives at the
+question before the choices move.
 
 ## Lettering
 

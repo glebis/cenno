@@ -44,6 +44,7 @@ export function FlipBoard({
   layout,
   picture,
   mode,
+  rowDelay,
   paint,
   sound = false,
   onUnavailable,
@@ -53,6 +54,8 @@ export function FlipBoard({
   layout: BoardLayout;
   picture: Bitmap;
   mode: WriteMode;
+  /** Start delay per row, for mode "lines". */
+  rowDelay?: Float32Array;
   paint: Paint;
   sound?: boolean;
   /** No WebGL 2, or the context was lost: show plain text instead. */
@@ -109,7 +112,7 @@ export function FlipBoard({
       originY: Math.round(layout.originY * layout.ratio),
     };
     const now = performance.now();
-    const pulses = b.write(picture, now, how);
+    const pulses = b.write(picture, now, how, rowDelay);
     if (sound) playClatter(pulses, now);
     const tick = () => {
       const moving = b.step(performance.now());
@@ -118,7 +121,7 @@ export function FlipBoard({
     };
     cancelAnimationFrame(frame.current);
     tick();
-    // `mode` and `sound` describe this write; changing them alone redraws nothing.
+    // `mode`, `rowDelay` and `sound` describe this write; changing them alone redraws nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picture, layout, width, height, paint]);
 

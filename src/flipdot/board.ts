@@ -6,7 +6,7 @@
  * hardware: there is no blank frame in between, and an unchanged disc never
  * moves.
  */
-import { flipProgress, noise, pulseDelay, SETTLE_MS } from "./motion";
+import { flipProgress, LINE_MS, noise, pulseDelay, SETTLE_MS } from "./motion";
 
 export class Bitmap {
   readonly data: Uint8Array;
@@ -31,7 +31,9 @@ export class Bitmap {
 }
 
 export type WriteMode =
-  /** Column scan across the whole board (a new question). */
+  /** Line by line, each written left to right (a new question). */
+  | "lines"
+  /** Column scan across the whole board (a title, the closing word). */
   | "sweep"
   /** Pulse every changed disc at once (typing, hover, sliders). */
   | "direct"
@@ -58,8 +60,11 @@ export class Board {
     this.start = new Float64Array(n).fill(-1e9);
   }
 
-  /** Write a picture. Returns the pulse times, for the sound of the board. */
-  write(picture: Bitmap, now: number, mode: WriteMode): number[] {
+  /**
+   * Write a picture; "lines" takes the start delay of every row in `rowDelay`.
+   * Returns the pulse times, for the sound of the board.
+   */
+  write(picture: Bitmap, now: number, mode: WriteMode, rowDelay?: Float32Array): number[] {
     const { cols, rows } = this;
     if (picture.cols !== cols || picture.rows !== rows) throw new Error("picture does not fit the board");
     this.step(now);
@@ -75,7 +80,12 @@ export class Board {
       }
       const x = i % cols;
       const y = (i / cols) | 0;
-      const delay = mode === "sweep" ? pulseDelay(x, y, cols, rows) : noise(x, y, 7) * 26;
+      const delay =
+        mode === "direct"
+          ? noise(x, y, 7) * 26
+          : mode === "lines" && rowDelay
+            ? rowDelay[y] + (x / cols) * LINE_MS
+            : pulseDelay(x, y, cols, rows);
       this.from[i] = this.angle[i];
       this.start[i] = now + delay;
       this.until = Math.max(this.until, now + delay + SETTLE_MS);

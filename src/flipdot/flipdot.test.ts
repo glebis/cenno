@@ -4,7 +4,7 @@ import { Bitmap, Board } from "./board";
 import { canSet, FONT_SIZES, textWidth, wrap } from "./font";
 import { fitBoard } from "./FlipBoard";
 import { stashHandover, takeHandover } from "./handover";
-import { flipProgress, SETTLE_MS } from "./motion";
+import { flipProgress, LINE_MS, lineDelays, SETTLE_MS } from "./motion";
 import { boardKind, composeQuestion, composeTitle, IDLE, type ScreenState } from "./screen";
 
 const ask = (over: Partial<Prompt> = {}): Prompt => ({
@@ -65,6 +65,33 @@ describe("motion", () => {
     expect(t).toBeLessThan(5000);
     expect(moved1).toBe(false);
     expect([...board.angle].map((x) => Math.abs(Math.round(x)) % 2)).toEqual([0, 1, 1, 0]);
+  });
+});
+
+describe("line by line", () => {
+  it("writes the question, rests, then the answers, top to bottom", () => {
+    const d = lineDelays(60, [5, 20], [35, 50]);
+    expect(d[0]).toBe(0); // rows above belong to the first line
+    expect(d[19]).toBe(d[5]);
+    expect(d[20]).toBeGreaterThan(d[19]);
+    expect(d[35] - d[20]).toBeGreaterThan(d[20] - d[5]);
+    expect(d[59]).toBe(d[50]);
+  });
+
+  it("is written within a second, however full the board", () => {
+    const starts = Array.from({ length: 14 }, (_, i) => i * 5);
+    const d = lineDelays(80, starts.slice(0, 4), starts.slice(4));
+    expect(Math.max(...d) + LINE_MS).toBeLessThan(1000);
+  });
+
+  it("never delays part of a question's answers before the question", () => {
+    const s = compose(ask())!;
+    const first = Math.min(...s.zones.map((z) => z.y));
+    expect(s.rowDelay[0]).toBe(0);
+    for (const z of s.zones) {
+      expect(s.rowDelay[z.y]).toBe(s.rowDelay[z.y + z.h - 1]); // a box is never cut in two
+      expect(s.rowDelay[z.y]).toBeGreaterThan(s.rowDelay[first - 8]);
+    }
   });
 });
 

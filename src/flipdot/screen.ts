@@ -11,6 +11,7 @@
  * shortened to make it fit.
  */
 import type { Prompt } from "../PromptPanel";
+import { lineDelays } from "./motion";
 import { Bitmap } from "./board";
 import { canSet, drawText, FONT_SIZES, metrics, textWidth, wrap, type FontSize } from "./font";
 
@@ -40,6 +41,8 @@ export const IDLE: ScreenState = { writing: false, draft: "", active: null, pres
 export interface Screen {
   picture: Bitmap;
   zones: Zone[];
+  /** When each row is written: the question first, then the answers. */
+  rowDelay: Float32Array;
 }
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7];
@@ -243,9 +246,16 @@ export function composeQuestion(prompt: Prompt, state: ScreenState, cols: number
     const free = inner - titleH - block.height;
     const top = my + Math.min(Math.round(free * 0.36), Math.round(rows * 0.14));
     lines.forEach((l, i) => drawText(pic.set, l, size, mx, top + i * lh));
-    const zones = block.draw(pic, my + inner - block.height);
+    const blockTop = my + inner - block.height;
+    const zones = block.draw(pic, blockTop);
+    // A line starts just above its capitals, leaving room for accents.
+    const rowDelay = lineDelays(
+      rows,
+      lines.map((_, i) => top + i * lh - 2),
+      [...new Set([blockTop, ...zones.map((z) => z.y)])].sort((a, b) => a - b).map((y) => y - 1),
+    );
     if (progress && prompt.progress) drawProgress(pic, prompt.progress, mx, width, rows - my - 2);
-    return { picture: pic, zones };
+    return { picture: pic, zones, rowDelay };
   }
   return null;
 }

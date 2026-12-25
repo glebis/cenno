@@ -47,6 +47,7 @@ describe("InterviewWindow", () => {
     expect(calls("interview_ready")).toHaveLength(1);
     expect(calls("mark_shown")[0][1]).toEqual({ id: "p_0" });
 
+    await wait(1000);
     fireEvent.keyDown(window, { key: "5" });
     fireEvent.keyDown(window, { key: "6" }); // a second press must not answer twice
     await wait(400);
@@ -60,6 +61,23 @@ describe("InterviewWindow", () => {
     expect(calls("interview_close")).toHaveLength(0);
     await wait(4000);
     expect(calls("interview_close")).toHaveLength(1);
+  });
+
+  it("ignores a second click aimed at the previous question's answers", async () => {
+    m.current = event(0, "scale", "How focused were you?");
+    render(<InterviewWindow />);
+    await wait(1000);
+    fireEvent.keyDown(window, { key: "1" });
+    await wait(400);
+    act(() => m.listeners["interview-prompt"]({ payload: event(1, "confirm", "Outside?", true) }));
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await wait(400);
+    expect(calls("answer_prompt")).toHaveLength(1);
+    await wait(600);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await wait(400);
+    expect(calls("answer_prompt")[1][1]).toMatchObject({ id: "p_1", answer: "yes" });
   });
 
   it("Escape leaves at once and carries typed text back to the panel", async () => {
@@ -78,7 +96,7 @@ describe("InterviewWindow", () => {
     m.invoke.mockImplementation((c: string) =>
       c === "answer_prompt" ? Promise.reject(new Error("db locked")) : Promise.resolve(c === "interview_current" ? m.current : null));
     render(<InterviewWindow />);
-    await wait(0);
+    await wait(1000);
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     await wait(400);
     expect(screen.getByRole("alert").textContent).toContain("db locked");

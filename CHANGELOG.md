@@ -11,7 +11,8 @@ All notable changes to cenno are documented here. The format follows
 - **Full-screen interviews on a flip-dot board.** An agent can suggest the full
   screen for an `ask_sequence` run (`surface: "full_screen"`, with an optional
   `title`). The panel then offers it: Begin, Answer here, or Later. Questions,
-  answers and typing are all set in turning discs. Other prompts wait until the
+  answers and typing are all set in turning discs, written line by line: the
+  question first, then the answers. Other prompts wait until the
   board closes, and Escape returns the open question to the panel. Any sequence
   can also be taken full screen from the panel header.
 - **Flip-dot questions in the small panel**, off by default. Settings also has
