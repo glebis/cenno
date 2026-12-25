@@ -8,7 +8,7 @@ const GITHUB = "https://github.com/glebis/cenno";
 
 // Resolve the latest *released* DMG at build time; fall back to a known
 // release so the build never emits a 404 link (repo version may be ahead).
-let VERSION = "0.1.0";
+let VERSION = "0.7.0";
 let DMG = `${GITHUB}/releases/download/v${VERSION}/cenno_${VERSION}_aarch64.dmg`;
 try {
   const res = await fetch("https://api.github.com/repos/glebis/cenno/releases/latest", {
@@ -25,6 +25,47 @@ try {
 } catch {
   /* offline build → fallback link */
 }
+
+// Full screen is described as available only once the released version has it:
+// ask the release's own source, so this corrects itself on the deploy that
+// scripts/release.sh runs. Any doubt → "coming in the next release".
+let FULL_SCREEN_RELEASED = false;
+try {
+  const res = await fetch(
+    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src/flipdot/InterviewWindow.tsx`,
+  );
+  FULL_SCREEN_RELEASED = res.ok;
+} catch {
+  /* offline build → not claimed */
+}
+
+// The companion only gets prompts from a Mac build with the iCloud entitlement,
+// so the beta note is checked against the released source in the same way.
+let ICLOUD_RELEASED = false;
+try {
+  const res = await fetch(
+    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src-tauri/Entitlements.plist`,
+  );
+  // The whole key element: the file also names it in a comment.
+  ICLOUD_RELEASED =
+    res.ok && (await res.text()).includes("<key>com.apple.developer.icloud-services</key>");
+} catch {
+  /* offline build → not claimed */
+}
+const LOOKS = [
+  { id: "flip-dot", label: "Flip-dot" },
+  { id: "split-flap", label: "Split-flap" },
+  { id: "plain", label: "Plain" },
+];
+// Names and colours from the app's src/flipdot/schemes.ts (base, ink).
+const SCHEMES = [
+  { id: "classic", label: "Classic", base: "#1f1f20", ink: "#ebe8dc" },
+  { id: "signal", label: "Signal", base: "#1e1f1d", ink: "#e2dc48" },
+  { id: "amber", label: "Amber", base: "#21180f", ink: "#f2ab35" },
+  { id: "phosphor", label: "Phosphor", base: "#0f1c14", ink: "#7ddf95" },
+  { id: "rail", label: "Rail", base: "#14326e", ink: "#f3f4ef" },
+  { id: "paper", label: "Paper", base: "#cdc5b1", ink: "#1b1a18" },
+];
 const BREW = "brew install --cask glebis/tap/cenno";
 const TITLE = "cenno — agents ask, you answer";
 const DESCRIPTION =
@@ -50,7 +91,7 @@ const VOICE_SAMPLES = [
 
 const PROMPT_UX = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
-  npx skills add glebis/claude-skills@cenno -g -y
+  npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
 Add cenno to this project's .mcp.json, then run a UX discovery interview — 6 questions:
   1. What's the most important problem you're working on right now? (text)
   2. Who are you building for? (choice: myself / a small team / customers / still figuring out)
@@ -62,7 +103,7 @@ Use the question flow theme. Return a structured summary with key signals.`;
 
 const PROMPT_WELLBEING = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
-  npx skills add glebis/claude-skills@cenno -g -y
+  npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
 Add cenno to this project's .mcp.json, then run a wellbeing check-in — 5 questions:
   1. How are you feeling right now? (choice: good / tired / stressed / anxious / calm)
   2. How did you sleep last night? (scale 1–7, 1 = terrible, 7 = great)
@@ -73,7 +114,7 @@ Use the mood flow theme. Finish with a gentle summary — notice patterns, don't
 
 const PROMPT_GOALS = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
-  npx skills add glebis/claude-skills@cenno -g -y
+  npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
 Add cenno to this project's .mcp.json, then run a goals alignment check-in — 5 questions:
   1. What's your single most important priority this week? (text)
   2. Are you working on it today? (confirm)
@@ -84,7 +125,9 @@ Use the reminder flow theme. Save answers to goals-checkin.md and return a short
 
 const panels = [
   { id: "hero", flow: "mood", label: "Introduction" },
+  { id: "film", flow: "ambient", label: "Demo video" },
   { id: "widgets", flow: "paper", label: "Ways to answer" },
+  { id: "fullscreen", flow: "ambient", label: "Full-screen interviews" },
   { id: "voice", flow: "ema", label: "Voice and sound-out" },
   { id: "companion", flow: "mood", label: "iPhone and Apple Watch" },
   { id: "wire", flow: "question", label: "Quickstart" },
@@ -235,7 +278,8 @@ const panels = [
           ever showing it to the agent. These are the app's own
           controls, live — answer one and see exactly what the agent gets back.
           Every panel also names the agent that's asking, with its logo and its own
-          color, so Claude Code and Codex never look alike.
+          color, so Claude Code and Codex never look alike. And if none of the
+          options fit, every panel except a secret one lets you answer in your own words.
         </p>
         <div id="widget-gallery">
           <noscript><p class="code-note">The live panels need JavaScript.</p></noscript>
@@ -246,6 +290,66 @@ const panels = [
         </p>
       </div>
     </section>
+
+    <!-- AMBIENT — full-screen interviews. "Begin" opens the app's own interview
+         window (site/widgets/fullscreen) in an iframe; nothing loads before that. -->
+    <section class="panel" id="fullscreen" data-flow="ambient" aria-label="Full-screen interviews">
+      <div class="panel-body reveal">
+        <h2>Take the whole screen</h2>
+        <p class="lede fs-lede">
+          For a longer check-in, an agent can suggest full screen. It never opens
+          by itself: you press Begin, other prompts wait their turn, and Escape
+          takes the open question back to the small panel.
+        </p>
+        <p class="fs-status">
+          {FULL_SCREEN_RELEASED
+            ? "This is the app's own screen, running in your browser."
+            : `Coming in the next release, not in v${VERSION} yet. This is the app's own screen, running in your browser.`}
+        </p>
+
+        <div class="fs-stage">
+          <img id="fs-still" src="/fullscreen/stills/flip-dot-classic.jpg" width="1280" height="720" loading="lazy"
+               alt="A full-screen question, “How rested did you feel this morning?”, with answers from 1 to 7" />
+          <div class="fs-offer">
+            <p class="fs-offer-title">Evening check-in</p>
+            <p class="fs-offer-note">4 questions, full screen</p>
+            <a class="btn btn-solid" id="fs-begin" href="/fullscreen/index.html">Begin</a>
+          </div>
+        </div>
+
+        <div class="fs-options" id="fs-options">
+          <fieldset>
+            <legend>Look</legend>
+            {LOOKS.map((l, i) => (
+              <label class="fs-chip">
+                <input type="radio" name="fs-look" value={l.id} checked={i === 0} />
+                <span>{l.label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset id="fs-schemes">
+            <legend>Colors</legend>
+            {SCHEMES.map((c, i) => (
+              <label class="fs-swatch" title={c.label}>
+                <input type="radio" name="fs-scheme" value={c.id} checked={i === 0} aria-label={c.label} />
+                <span style={`--base:${c.base};--ink:${c.ink}`} aria-hidden="true"></span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <p class="fine fs-phone">On a phone, split-flap needs the screen turned sideways.</p>
+
+        <div class="fs-result" id="fs-result" role="status" hidden>
+          <p id="fs-result-note"></p>
+          <pre><code id="fs-result-json"></code></pre>
+        </div>
+        <p class="code-note fs-note">
+          Your answers stay in this browser tab. Agents ask for full screen with
+          <code>surface: "full_screen"</code> on <code>ask_sequence</code>.
+        </p>
+      </div>
+    </section>
+    <dialog class="fs-dialog" id="fs-dialog" aria-label="Full-screen interview demo"></dialog>
 
     <!-- 3b · EMA — voice / sound-out -->
     <section class="panel" id="voice" data-flow="ema" aria-label="Voice and sound-out">
@@ -288,9 +392,9 @@ const panels = [
         <div class="companion-copy">
           <h2>Answer away from your Mac</h2>
           <p class="lede">
-            Step away and cenno can hand the question to your iPhone or Apple
-            Watch. The agent asks once; you answer wherever you are, and the
-            result flows back the same way.
+            With the companion app, cenno hands the question to your iPhone or
+            Apple Watch when you step away. The agent asks once; you answer
+            wherever you are, and the result flows back the same way.
           </p>
           <ul class="companion-points">
             <li>
@@ -308,7 +412,9 @@ const panels = [
           </ul>
           <div class="beta" id="beta">
             <p>
-              <strong>In beta on TestFlight.</strong> Email me and I'll send you an invite.
+              <strong>In beta on TestFlight.</strong> {ICLOUD_RELEASED
+                ? "Email me and I'll send you an invite."
+                : `The Mac download (v${VERSION}) can't send prompts to other devices yet: its iCloud link is switched off. Email me if you'd like to join the beta.`}
             </p>
             <div class="cta-row">
               <a class="btn btn-solid" href={`mailto:${EMAIL}?subject=cenno%20companion%20beta&body=Hi%20Gleb%20%E2%80%94%20I%27d%20like%20to%20try%20the%20cenno%20iPhone%20%26%20Watch%20beta.`}>Email to join</a>
@@ -421,7 +527,7 @@ const panels = [
         <ul class="claims claims--five">
           <li>
             <h3>Local by design</h3>
-            <p>Every exchange lands in a local SQLite file with user-only permissions. cenno goes online only when you ask: an update check, or the one-time voice download.</p>
+            <p>Every exchange lands in a local SQLite file with user-only permissions. The Mac app goes online only when you ask: an update check, or the one-time voice download.</p>
           </li>
           <li>
             <h3>Queryable history</h3>
@@ -429,11 +535,11 @@ const panels = [
           </li>
           <li>
             <h3>Respectful by policy</h3>
-            <p>Pause prompts from the tray — 15 minutes to “until tomorrow”. Fullscreen keeps panels quiet automatically. Agents just see a normal timeout.</p>
+            <p>Pause prompts from the tray — 15 minutes to “until tomorrow”. While another app is full screen, panels stay quiet and wait. Agents just see a normal timeout.</p>
           </li>
           <li>
             <h3>Hand over a key, not the key</h3>
-            <p>When an agent needs a credential, it asks for one with a masked field — no dictation, hold the eye to look. It is encrypted with <a href="https://github.com/getsops/sops">sops</a> and an age key, one file per secret, and the agent gets back only a masked hint. You spend it yourself: <code>cenno secret run openai -- python deploy.py</code>.</p>
+            <p>When an agent needs a credential, it asks for one with a masked field — no dictation, hold the eye to look. It is encrypted with <a href="https://github.com/getsops/sops">sops</a> and an age key (you install sops once), one file per secret, and the agent gets back only a masked hint. You spend it yourself: <code>cenno secret run openai -- python deploy.py</code>.</p>
           </li>
           <li>
             <h3>Screen context, on request</h3>
@@ -470,8 +576,9 @@ const panels = [
           <li>
             <h3>Or speak MCP</h3>
             <p>
-              <code>ask_user</code> covers text, choice, scale, and confirm, plus
-              full A2UI layouts when a simple form isn't enough.
+              <code>ask_user</code> covers text, voice, choice, scale, confirm, and
+              secrets, can play an audio clip above the question, and takes full
+              A2UI layouts when a simple form isn't enough.
               <code>ask_sequence</code> runs several questions in one panel,
               <code>get_screen_context</code> reads the focused app, and
               <code>dismiss_pending</code> withdraws a question.
@@ -750,6 +857,82 @@ const panels = [
           }
         });
       });
+
+      // Full-screen demo: pick a look, press Begin, get the answers back.
+      const fsDialog = document.querySelector<HTMLDialogElement>("#fs-dialog");
+      const fsBegin = document.querySelector<HTMLAnchorElement>("#fs-begin");
+      const fsStill = document.querySelector<HTMLImageElement>("#fs-still");
+      const fsOptions = document.getElementById("fs-options");
+      if (fsDialog && fsBegin && fsStill && fsOptions) {
+        const picked = (name: string) =>
+          fsOptions.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
+        const fsSchemes = document.querySelector<HTMLFieldSetElement>("#fs-schemes")!;
+        const fsUpdate = () => {
+          const look = picked("fs-look");
+          const scheme = picked("fs-scheme");
+          fsSchemes.disabled = look === "plain"; // the plain look uses the panel's colors
+          fsStill.src = `/fullscreen/stills/${look === "plain" ? "plain" : `${look}-${scheme}`}.jpg`;
+          fsBegin.href = `/fullscreen/index.html?look=${look}&scheme=${scheme}`;
+        };
+        fsOptions.addEventListener("change", fsUpdate);
+        // A reload can restore earlier picks without a change event.
+        if (picked("fs-look") !== "flip-dot" || picked("fs-scheme") !== "classic") fsUpdate();
+
+        type Answers = { answer: string; via: string; elapsed_s: number }[];
+        let run: { answers: Answers; total: number } | null = null;
+
+        const fsShow = () => {
+          if (!run) return;
+          const { answers, total } = run;
+          document.getElementById("fs-result")!.hidden = false;
+          document.getElementById("fs-result-note")!.textContent =
+            answers.length === total
+              ? "This is what the agent gets back:"
+              : `You left after ${answers.length} of ${total}. In the app, the open question would now be waiting in the small panel. Answered so far:`;
+          document.getElementById("fs-result-json")!.textContent =
+            answers.length ? `[\n${answers.map((a) => `  ${JSON.stringify(a)}`).join(",\n")}\n]` : "[]";
+        };
+        // One way out for every exit: the demo's own button or end, Escape
+        // here, or the browser leaving full screen.
+        const fsClose = () => {
+          if (fsDialog.open) fsDialog.close();
+        };
+        fsDialog.addEventListener("close", () => {
+          if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+          fsDialog.replaceChildren();
+          document.documentElement.style.overflow = "";
+          fsShow();
+          run = null;
+          fsBegin.focus({ preventScroll: true });
+        });
+
+        fsBegin.addEventListener("click", (e) => {
+          // A modified click still opens the demo in its own tab.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || !fsDialog.showModal) return;
+          e.preventDefault();
+          run = { answers: [], total: 4 };
+          const frame = document.createElement("iframe");
+          frame.title = "Full-screen interview demo";
+          frame.allow = "fullscreen; autoplay";
+          frame.src = fsBegin.href;
+          frame.addEventListener("load", () => frame.contentWindow?.focus());
+          fsDialog.replaceChildren(frame);
+          document.documentElement.style.overflow = "hidden";
+          fsDialog.showModal();
+          // iPhones have no full screen for pages; there it fills the window.
+          void frame.requestFullscreen?.().catch(() => {});
+        });
+        document.addEventListener("fullscreenchange", () => {
+          if (!document.fullscreenElement) fsClose();
+        });
+        window.addEventListener("message", (e) => {
+          const frame = fsDialog.querySelector("iframe");
+          if (!run || e.origin !== location.origin || e.source !== frame?.contentWindow) return;
+          if (e.data?.type !== "cenno-interview") return;
+          run = { answers: e.data.answers, total: e.data.total };
+          if (e.data.closed) fsClose();
+        });
+      }
 
       // Voice samples: one <audio> reused; clicking a chip plays its file and
       // marks it active, stopping any other. A second click stops it.
@@ -1126,6 +1309,76 @@ const panels = [
       @media (orientation: portrait) and (max-width: 640px) {
         /* the 9:16 cut: capped so the controls stay on screen */
         .film { aspect-ratio: 9 / 16; max-height: 80vh; width: auto; max-width: 100%; margin-inline: auto; }
+      }
+
+      /* ——— full-screen interviews ————————————————————————— */
+      .fs-lede { max-width: 48ch; }
+      .fs-status { margin-top: var(--cenno-space-2); color: var(--cenno-color-text-dim); max-width: 60ch; }
+      .fs-stage { display: flex; align-items: flex-end; margin-top: var(--cenno-space-4); }
+      .fs-stage img {
+        display: block; flex: 0 1 auto; min-width: 0; height: auto;
+        /* capped by height, so Begin is on screen together with the heading */
+        width: min(100% - 220px, max(520px, 52vh * 16 / 9));
+        border-radius: 18px;
+        box-shadow: 0 0 0 1px rgb(255 255 255 / 14%), 0 24px 60px rgb(0 0 0 / 35%);
+      }
+      /* The panel's own offer: the app asks before it takes the screen. It
+         overlaps the picture's edge, clear of the answers. */
+      .fs-offer {
+        position: relative; flex: 0 0 270px;
+        margin: 0 0 var(--cenno-space-5) -50px;
+        padding: var(--cenno-space-3);
+        border-radius: 12px;
+        background: var(--cenno-color-flow-ema);
+        box-shadow: 0 18px 44px -8px rgb(0 0 0 / 60%);
+      }
+      .fs-offer-title {
+        font-size: var(--cenno-type-question-m);
+        line-height: var(--cenno-font-leading-question-m);
+        font-weight: var(--cenno-font-weight-question);
+      }
+      .fs-offer-note { margin: 4px 0 var(--cenno-space-2); }
+      .fs-options { display: flex; flex-wrap: wrap; gap: var(--cenno-space-2) var(--cenno-space-5); margin-top: var(--cenno-space-3); }
+      .fs-options fieldset { border: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--cenno-space-1); transition: opacity 0.2s; }
+      .fs-options fieldset:disabled { opacity: 0.35; }
+      .fs-options legend { padding: 0; margin-bottom: var(--cenno-space-1); font-size: var(--cenno-type-caption); color: var(--cenno-color-text-dim); }
+      .fs-options label { position: relative; display: inline-flex; cursor: pointer; }
+      .fs-options fieldset:disabled label { cursor: default; }
+      .fs-options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+      .fs-chip span {
+        display: inline-flex; align-items: center; min-height: 44px;
+        padding: 0 var(--cenno-space-3);
+        border: 1px solid rgb(255 255 255 / 60%); border-radius: var(--cenno-radius-pill);
+      }
+      .fs-chip:hover span { border-color: #fff; }
+      .fs-chip input:checked + span { background: var(--cenno-color-text-default); color: var(--cenno-color-flow-ambient); border-color: transparent; }
+      .fs-swatch span {
+        width: 44px; height: 44px; border-radius: 50%;
+        background: radial-gradient(circle, var(--ink) 0 9px, var(--base) 10px);
+        border: 1px solid rgb(255 255 255 / 60%);
+      }
+      .fs-swatch input:checked + span { box-shadow: 0 0 0 3px var(--cenno-color-flow-ambient), 0 0 0 5px #fff; }
+      .fs-options input:focus-visible + span { outline: 2px solid #fff; outline-offset: 7px; }
+      .fs-chip input:focus-visible + span { outline-offset: 3px; }
+      .fs-phone { display: none; margin-top: var(--cenno-space-2); color: var(--cenno-color-text-dim); }
+      .fs-result { margin-top: var(--cenno-space-4); }
+      .fs-result p { max-width: 60ch; margin-bottom: var(--cenno-space-1); }
+      .fs-result pre {
+        background: rgb(255 255 255 / 8%);
+        border-radius: var(--cenno-radius-control);
+        padding: var(--cenno-space-2) var(--cenno-space-3);
+        font-size: 14px; line-height: 1.6;
+        white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      .fs-note { max-width: 60ch; margin-top: var(--cenno-space-3); }
+      .fs-note code { font-size: 15px; color: var(--cenno-color-text-default); }
+      .fs-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #1d1e1e; }
+      .fs-dialog iframe { display: block; width: 100%; height: 100%; border: 0; }
+      @media (max-width: 640px) {
+        .fs-phone { display: block; }
+        .fs-stage { display: block; }
+        .fs-stage img { width: 100%; border-radius: 12px; }
+        .fs-offer { margin: var(--cenno-space-2) 0 0; }
       }
 
       /* ——— presentation preview (slide cards) ——————————————— */
