@@ -24,7 +24,7 @@ import {
   defaultAgentColor,
   isHexColor,
 } from "./panelColor";
-import { CONFIG_CHANGED_EVENT, type RawFlipdotConfig } from "./userConfig";
+import { CONFIG_CHANGED_EVENT, type RawBoardConfig } from "./userConfig";
 import "./SettingsWindow.css";
 import {
   DEFAULT_REOPEN_SHORTCUT,
@@ -59,7 +59,7 @@ interface RawConfig {
   };
   routing?: unknown;
   shortcuts?: { reopen?: string };
-  flipdot?: RawFlipdotConfig;
+  board?: RawBoardConfig;
   widgets?: unknown;
 }
 
@@ -149,9 +149,9 @@ export default function SettingsWindow() {
     if (!cfg) return;
     persist({ ...cfg, defaults: { ...cfg.defaults, ...p } });
   }
-  function patchFlipdot(p: RawFlipdotConfig) {
+  function patchBoard(p: RawBoardConfig) {
     if (!cfg) return;
-    persist({ ...cfg, flipdot: { ...cfg.flipdot, ...p } });
+    persist({ ...cfg, board: { ...cfg.board, ...p } });
   }
   function patchShortcuts(p: Partial<NonNullable<RawConfig["shortcuts"]>>) {
     if (!cfg) return;
@@ -249,7 +249,7 @@ export default function SettingsWindow() {
             onPatchTts={patchTts}
             onPatchDefaults={patchDefaults}
             onPatchShortcuts={patchShortcuts}
-            onPatchFlipdot={patchFlipdot}
+            onPatchBoard={patchBoard}
             onSetAgentColor={setAgentColor}
             onTest={testVoice}
             onToggleLaunch={toggleLaunchAtLogin}
@@ -278,7 +278,7 @@ function SettingsTab(props: {
   onPatchTts: (p: Partial<NonNullable<RawConfig["tts"]>>) => void;
   onPatchDefaults: (p: Partial<NonNullable<RawConfig["defaults"]>>) => void;
   onPatchShortcuts: (p: Partial<NonNullable<RawConfig["shortcuts"]>>) => void;
-  onPatchFlipdot: (p: RawFlipdotConfig) => void;
+  onPatchBoard: (p: RawBoardConfig) => void;
   onSetAgentColor: (agent: string, color: string | undefined) => void;
   onTest: () => void;
   onToggleLaunch: (v: boolean) => void;
@@ -360,30 +360,41 @@ function SettingsTab(props: {
       </section>
 
       <section className="sw__section">
-        <h2>Flip-dot board</h2>
+        <h2>Board</h2>
         <p className="sw__muted">
-          Full-screen interviews are set in turning discs, like an old departure
-          board. You start them yourself, from the small panel.
+          Full-screen interviews are shown on a mechanical board. You start them
+          yourself, from the small panel.
         </p>
-        <Toggle
-          label="Use the board in the small panel too"
-          checked={cfg.flipdot?.panel === true}
-          onChange={(v) => props.onPatchFlipdot({ panel: v })}
-        />
-        <Toggle
-          label="Quiet clatter as the discs turn"
-          checked={cfg.flipdot?.sound === true}
-          onChange={(v) => props.onPatchFlipdot({ sound: v })}
-        />
-        <Field label="Disc colour">
+        <Field label="Style">
           <select
-            value={cfg.flipdot?.disc === "yellow" ? "yellow" : "white"}
-            onChange={(e) => props.onPatchFlipdot({ disc: e.target.value })}
+            value={cfg.board?.style === "split-flap" ? "split-flap" : "flip-dot"}
+            onChange={(e) => props.onPatchBoard({ style: e.target.value })}
           >
-            <option value="white">Warm white</option>
-            <option value="yellow">Signal yellow</option>
+            <option value="flip-dot">Flip-dot: turning discs</option>
+            <option value="split-flap">Split-flap: falling letters</option>
           </select>
         </Field>
+        <Toggle
+          label="Use the board in the small panel too"
+          checked={cfg.board?.panel === true}
+          onChange={(v) => props.onPatchBoard({ panel: v })}
+        />
+        <Toggle
+          label="Quiet clatter as the board changes"
+          checked={cfg.board?.sound === true}
+          onChange={(v) => props.onPatchBoard({ sound: v })}
+        />
+        {cfg.board?.style !== "split-flap" && (
+          <Field label="Disc colour">
+            <select
+              value={cfg.board?.disc === "yellow" ? "yellow" : "white"}
+              onChange={(e) => props.onPatchBoard({ disc: e.target.value })}
+            >
+              <option value="white">Warm white</option>
+              <option value="yellow">Signal yellow</option>
+            </select>
+          </Field>
+        )}
       </section>
 
       <section className="sw__section">

@@ -31,17 +31,20 @@ export interface RawTtsConfig {
   model_path?: string;
 }
 
-/** Raw `flipdot` block from `~/.cenno/config.json`. */
-export interface RawFlipdotConfig {
+/** Raw `board` block from `~/.cenno/config.json`. */
+export interface RawBoardConfig {
+  style?: string;
   panel?: boolean;
   disc?: string;
   sound?: boolean;
 }
 
-/** Resolved flip-dot board settings. */
-export interface FlipdotConfig {
+/** Resolved settings of the mechanical boards (flip-dot, split-flap). */
+export interface BoardConfig {
+  style: "flip-dot" | "split-flap";
   /** Show questions on a board in the small panel too (full screen always does). */
   panel: boolean;
+  /** Painted face of the flip-dot discs. */
   disc: "white" | "yellow";
   sound: boolean;
 }
@@ -53,7 +56,7 @@ export interface UserConfig {
   agent_colors?: Record<string, string>;
   widgets?: Record<string, WidgetTemplate>;
   tts?: RawTtsConfig;
-  flipdot?: RawFlipdotConfig;
+  board?: RawBoardConfig;
   capture?: {
     enabled?: boolean;
     passive_sampling?: boolean;
@@ -78,7 +81,7 @@ export interface ResolvedTtsConfig {
 let cachedWidgets: Record<string, WidgetTemplate> = {};
 let cachedDefaults: UserConfig["defaults"] = {};
 let cachedAgentColors: Record<string, string> = {};
-let cachedFlipdot: FlipdotConfig = resolveFlipdot(undefined);
+let cachedBoard: BoardConfig = resolveBoard(undefined);
 // Opt-in, default off; default threshold "high" so only High-urgency speaks.
 let cachedTts: ResolvedTtsConfig = { enabled: false, minUrgency: "high", engine: "system" };
 
@@ -92,8 +95,8 @@ export function getDefaults(): UserConfig["defaults"] {
 export function getAgentColors(): Record<string, string> {
   return cachedAgentColors;
 }
-export function getFlipdot(): FlipdotConfig {
-  return cachedFlipdot;
+export function getBoard(): BoardConfig {
+  return cachedBoard;
 }
 export function getTts(): ResolvedTtsConfig {
   return cachedTts;
@@ -118,8 +121,13 @@ export async function readFreshTts(): Promise<ResolvedTtsConfig> {
   return cachedTts;
 }
 
-function resolveFlipdot(raw: RawFlipdotConfig | undefined): FlipdotConfig {
-  return { panel: raw?.panel === true, disc: raw?.disc === "yellow" ? "yellow" : "white", sound: raw?.sound === true };
+function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
+  return {
+    style: raw?.style === "split-flap" ? "split-flap" : "flip-dot",
+    panel: raw?.panel === true,
+    disc: raw?.disc === "yellow" ? "yellow" : "white",
+    sound: raw?.sound === true,
+  };
 }
 
 function resolveTts(raw: RawTtsConfig | undefined): ResolvedTtsConfig {
@@ -197,7 +205,7 @@ export async function refreshUserConfig(): Promise<void> {
     const config = await invoke<UserConfig>("read_config_file");
     cachedDefaults = config.defaults ?? {};
     cachedAgentColors = config.agent_colors ?? {};
-    cachedFlipdot = resolveFlipdot(config.flipdot);
+    cachedBoard = resolveBoard(config.board);
   } catch {
     /* keep the previous values */
   }
@@ -212,7 +220,7 @@ export async function loadUserConfig(): Promise<void> {
     cachedWidgets = config.widgets ?? {};
     cachedDefaults = config.defaults ?? {};
     cachedAgentColors = config.agent_colors ?? {};
-    cachedFlipdot = resolveFlipdot(config.flipdot);
+    cachedBoard = resolveBoard(config.board);
     cachedTts = resolveTts(config.tts);
   } catch {
     /* not in Tauri, or command missing → built-in defaults */

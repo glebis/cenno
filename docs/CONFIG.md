@@ -43,10 +43,11 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
     "age_recipient": null,         // explicit age1… recipient; else SOPS_AGE_RECIPIENTS, else ~/.config/sops/age/keys.txt
     "sops_binary": null            // override; default resolves sops from PATH, then Homebrew/MacPorts/Nix dirs
   },
-  "flipdot": {
-    "panel": false,                // set questions on a flip-dot band in the small panel too
-    "disc": "white",               // white | yellow
-    "sound": false                 // quiet clatter as discs turn
+  "board": {
+    "style": "flip-dot",           // flip-dot | split-flap
+    "panel": false,                // show questions on the board in the small panel too
+    "disc": "white",               // flip-dot only: white | yellow
+    "sound": false                 // quiet clatter as the board changes
   },
   "widgets": { /* see below */ }
 }
@@ -140,12 +141,13 @@ writes the file, and `agent_colors` is read at startup).
 }
 ```
 
-## Flip-dot board (`flipdot`)
+## Mechanical board (`board`)
 
-Full-screen interviews always use the board; `panel` adds it to the small panel.
-Questions the board can't show whole keep ordinary text. All three settings are
+Full-screen interviews always use the board in the chosen `style`; `panel` adds it to the small panel.
+Questions the board can't show whole keep ordinary text. These settings are
 in the Settings window and apply to the next prompt. Background:
-[design/FLIPDOT.md](design/FLIPDOT.md).
+[design/FLIPDOT.md](design/FLIPDOT.md),
+[design/SPLITFLAP.md](design/SPLITFLAP.md).
 
 ## Custom widgets (declarative)
 

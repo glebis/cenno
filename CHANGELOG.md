@@ -15,8 +15,11 @@ All notable changes to cenno are documented here. The format follows
   question first, then the answers. Other prompts wait until the
   board closes, and Escape returns the open question to the panel. Any sequence
   can also be taken full screen from the panel header.
-- **Flip-dot questions in the small panel**, off by default. Settings also has
-  the disc colour and an optional quiet clatter.
+- **Split-flap letters** as a second board style, chosen in Settings: falling
+  half flaps in Latin, Greek and Cyrillic, with every answer on its own numbered
+  row, like a departure board.
+- **A board in the small panel**, off by default. Settings also has the disc
+  colour and an optional quiet clatter.
 
 ### Fixed
 

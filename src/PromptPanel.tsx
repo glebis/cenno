@@ -39,7 +39,7 @@ import { A2uiSurface } from "@a2ui/react/v0_9";
 import { cennoCatalog } from "./a2ui/catalog";
 import { desugar, SURFACE_ID } from "./a2ui/desugar";
 import { clearImageCache } from "./a2ui/image";
-import { getAgentColors, getFlipdot, getWidgets } from "./userConfig";
+import { getAgentColors, getBoard, getWidgets } from "./userConfig";
 import { PanelBoard, panelBoardFits } from "./flipdot/PanelBoard";
 import { observePanelContent } from "./panelResize";
 import { AgentMark } from "./agentLogos";
@@ -256,12 +256,12 @@ export default function PromptPanel({
   const promptRef = useRef(prompt);
   promptRef.current = prompt;
 
-  // Question set in flip-dots above the answer controls (opt-in). Only for
+  // Question set on a mechanical board above the answer controls (opt-in). Only for
   // plain prompts: a rich layout owns its own title.
   const [boardFailed, setBoardFailed] = useState(false);
-  const flipdot = getFlipdot();
+  const board = getBoard();
   const onBoard =
-    flipdot.panel && !embedded && !boardFailed && prompt.a2ui == null && panelBoardFits(prompt.title);
+    board.panel && !embedded && !boardFailed && prompt.a2ui == null && panelBoardFits(prompt.title, board.style);
 
   const { surface, fallback } = useMemo(
     () => {
@@ -505,7 +505,7 @@ export default function PromptPanel({
           on body text into a window drag. Root + top strip cover dragging. */}
       <div ref={contentRef} className="prompt-panel__content">
         {onBoard && (
-          <PanelBoard title={prompt.title} paint={flipdot.disc} sound={flipdot.sound && !prompt.muted}
+          <PanelBoard title={prompt.title} style={board.style} paint={board.disc} sound={board.sound && !prompt.muted}
             onUnavailable={() => setBoardFailed(true)} />
         )}
         {/* Audio sits above the body, below the title — the clip is part of the

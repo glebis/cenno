@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getBoard } from "../userConfig";
 import InterviewWindow from "./InterviewWindow";
 
 const m = vi.hoisted(() => ({
@@ -20,6 +21,15 @@ vi.mock("./FlipBoard", async (original) => ({
   FlipBoard: () => null,
 }));
 
+vi.mock("../splitflap/SplitFlapBoard", async (original) => ({
+  ...(await original<typeof import("../splitflap/SplitFlapBoard")>()),
+  SplitFlapBoard: () => null,
+}));
+vi.mock("../userConfig", async (original) => {
+  const real = await original<typeof import("../userConfig")>();
+  return { ...real, getBoard: vi.fn(real.getBoard) };
+});
+
 const event = (index: number, kind: string, title: string, last = false) => ({
   id: `p_${index}`,
   remaining_s: 60,
@@ -37,7 +47,10 @@ beforeEach(() => {
   m.invoke.mockReset().mockImplementation((c: string) =>
     Promise.resolve(c === "interview_current" ? m.current : c === "answer_prompt" ? true : null));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, disc: "white", sound: false });
+});
 
 describe("InterviewWindow", () => {
   it("appears once the first question is there and runs to the end", async () => {
@@ -78,6 +91,19 @@ describe("InterviewWindow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     await wait(400);
     expect(calls("answer_prompt")[1][1]).toMatchObject({ id: "p_1", answer: "yes" });
+  });
+
+  it("runs the same way on the split-flap board", async () => {
+    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, disc: "white", sound: false });
+    m.current = event(0, "confirm", "Outside?");
+    render(<InterviewWindow />);
+    await wait(100);
+    fireEvent.keyDown(window, { key: "2" }); // not on the board yet
+    await wait(1900);
+    expect(calls("answer_prompt")).toHaveLength(0);
+    fireEvent.keyDown(window, { key: "2" });
+    await wait(400);
+    expect(calls("answer_prompt")[0][1]).toMatchObject({ answer: "no", via: "choice" });
   });
 
   it("Escape leaves at once and carries typed text back to the panel", async () => {

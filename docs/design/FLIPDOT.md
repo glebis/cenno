@@ -3,7 +3,7 @@
 A second way to show questions: a wall of small discs, painted on one side, that
 turn over to form the text. It is used for full-screen interviews and,
 optionally, for the question in the small panel. Code: `src/flipdot/`,
-`src-tauri/src/interview.rs`.
+`src-tauri/src/interview.rs`. The other style is [SPLITFLAP.md](SPLITFLAP.md).
 
 ## Calm comes first
 

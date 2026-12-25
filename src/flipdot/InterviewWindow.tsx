@@ -1,5 +1,6 @@
 /**
- * InterviewWindow — an ask_sequence run on a full-screen flip-dot board.
+ * InterviewWindow — an ask_sequence run on a full-screen flip-dot or
+ * split-flap board.
  *
  * Lives in its own window (label `interview`), opened by the user from the
  * small panel, never by an agent. Rust owns the run: it sends each question as
@@ -17,19 +18,25 @@ import { listen } from "@tauri-apps/api/event";
 import PromptPanel, { type Prompt, type Via } from "../PromptPanel";
 import { toPrompt, type PromptEvent } from "../promptEvent";
 import { nextNotedWord } from "../notedWords";
-import { getFlipdot } from "../userConfig";
+import { getBoard } from "../userConfig";
 import { useVoiceDictation } from "../voice";
 import { stashHandover } from "./handover";
 import { Bitmap, type WriteMode } from "./board";
 import { fitBoard, FlipBoard, prefersReducedMotion } from "./FlipBoard";
 import { LINE_MS, TURN_MS } from "./motion";
 import { boardKind, composeQuestion, composeWord, IDLE, startsWriting, type ScreenState } from "./screen";
+import { composeFlaps, flapWord } from "../splitflap/compose";
+import { RUN_MS } from "../splitflap/flaps";
+import { fitFlaps, SplitFlapBoard } from "../splitflap/SplitFlapBoard";
 import "./flipdot.css";
 
 /** Smallest disc field that holds a two-line question with its answers. The
  *  grain is fixed per display, so between questions only the discs move. */
 const MIN_COLS = 184;
 const MIN_ROWS = 108;
+/** The same for split-flap letters. */
+const MIN_LETTERS = 34;
+const MIN_LINES = 12;
 /** Space for the strips above and below the board, CSS px. */
 const TOP = 46;
 const BOTTOM = 46;
@@ -61,7 +68,7 @@ function useViewport() {
 
 export default function InterviewWindow() {
   const view = useViewport();
-  const config = getFlipdot();
+  const config = getBoard();
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [ui, setUi] = useState<ScreenState>(IDLE);
   const [ending, setEnding] = useState<string | null>(null);
@@ -183,35 +190,38 @@ export default function InterviewWindow() {
   }, [prompt, ui.draft]);
 
   const boardH = Math.max(120, view.h - TOP - BOTTOM);
-  const layout = useMemo(
-    () =>
-      fitBoard(
-        view.w,
-        boardH,
-        view.w >= view.h ? Math.max(MIN_COLS, Math.ceil((MIN_ROWS * view.w) / boardH)) : Math.round(MIN_COLS * 0.62),
-        window.devicePixelRatio || 1,
-      ),
-    [view.w, boardH],
-  );
+  const discs = config.style === "flip-dot";
+  const layout = useMemo(() => {
+    const dpr = window.devicePixelRatio || 1;
+    const landscape = view.w >= view.h;
+    const fit = (minCols: number, minRows: number, tall: number) =>
+      landscape ? Math.max(minCols, Math.ceil((minRows * tall * view.w) / boardH)) : Math.round(minCols * 0.62);
+    return discs
+      ? { ...fitBoard(view.w, boardH, fit(MIN_COLS, MIN_ROWS, 1), dpr), pitchY: undefined }
+      : fitFlaps(view.w, boardH, fit(MIN_LETTERS, MIN_LINES, 1.5), dpr);
+  }, [view.w, view.h, boardH, discs]);
 
-  const screen = useMemo(
-    () => (prompt && ending === null ? composeQuestion(prompt, ui, layout.cols, layout.rows) : null),
-    [prompt, ui, ending, layout],
-  );
-  const picture = useMemo(() => {
-    if (ending !== null) return ending ? composeWord(ending, layout.cols, layout.rows) : new Bitmap(layout.cols, layout.rows);
-    return screen?.picture ?? new Bitmap(layout.cols, layout.rows);
-  }, [screen, ending, layout]);
+  const { screen, dots, page } = useMemo(() => {
+    const { cols, rows } = layout;
+    const live = prompt && ending === null ? prompt : null;
+    if (discs) {
+      const screen = live ? composeQuestion(live, ui, cols, rows) : null;
+      const dots = ending ? composeWord(ending, cols, rows) : (screen?.picture ?? new Bitmap(cols, rows));
+      return { screen, dots, page: null };
+    }
+    const screen = live ? composeFlaps(live, ui, cols, rows) : null;
+    return { screen, dots: null, page: screen?.picture ?? flapWord(ending ?? "", cols, rows) };
+  }, [prompt, ui, ending, layout, discs]);
 
   /**
-   * Whether a control is on the board yet. Until its discs have turned, the
+   * Whether a control is on the board yet. Until it has turned, the
    * previous question's answers still stand there, and a quick second click
    * meant for them would answer this one.
    */
   const written = (zone: string) => {
     const z = screen?.zones.find((o) => o.id === zone);
     if (!z || !screen || prefersReducedMotion()) return true;
-    const at = screen.rowDelay[z.y] + ((z.x + z.w) / layout.cols) * LINE_MS + TURN_MS;
+    const at = screen.rowDelay[z.y] + (discs ? ((z.x + z.w) / layout.cols) * LINE_MS + TURN_MS : RUN_MS);
     return performance.now() - askedAt.current >= at;
   };
 
@@ -233,9 +243,9 @@ export default function InterviewWindow() {
       const answer = typed ? ui.draft.trim() : (value ?? "");
       after(PRESS_MS, () => void deliver(answer, via));
     },
-    // `written` reads only `screen` and `layout`.
+    // `written` reads only `screen`, `layout` and `discs`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [prompt, ui.draft, deliver, screen, layout],
+    [prompt, ui.draft, deliver, screen, layout, discs],
   );
 
   const writing = ui.writing && screen !== null && ending === null && !plain;
@@ -304,12 +314,24 @@ export default function InterviewWindow() {
       </header>
 
       <div className="interview__board" style={{ height: boardH }}>
-        {!plain && (
+        {!plain && page && layout.pitchY !== undefined && (
+          <SplitFlapBoard
+            width={view.w}
+            height={boardH}
+            layout={layout}
+            picture={page}
+            mode={mode}
+            rowDelay={screen?.rowDelay}
+            sound={sound}
+            onUnavailable={() => setPlain(true)}
+          />
+        )}
+        {!plain && dots && (
           <FlipBoard
             width={view.w}
             height={boardH}
             layout={layout}
-            picture={picture}
+            picture={dots}
             mode={mode}
             rowDelay={screen?.rowDelay}
             paint={config.disc}
@@ -347,13 +369,13 @@ export default function InterviewWindow() {
               <button
                 key={z.id}
                 type="button"
-                className="interview__zone"
+                className={discs ? "interview__zone" : "interview__zone interview__zone--lit"}
                 aria-label={z.label}
                 style={{
                   left: layout.originX + z.x * layout.pitch,
-                  top: layout.originY + z.y * layout.pitch,
+                  top: layout.originY + z.y * (layout.pitchY ?? layout.pitch),
                   width: z.w * layout.pitch,
-                  height: z.h * layout.pitch,
+                  height: z.h * (layout.pitchY ?? layout.pitch),
                 }}
                 onPointerEnter={() => hover(z.id)}
                 onPointerLeave={() => hover(null)}

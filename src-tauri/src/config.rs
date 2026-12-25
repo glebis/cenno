@@ -175,16 +175,18 @@ pub struct SecretsConfig {
     pub sops_binary: Option<String>,
 }
 
-/// The flip-dot board (docs/design/FLIPDOT.md).
+/// The mechanical boards (docs/design/FLIPDOT.md, docs/design/SPLITFLAP.md).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct FlipdotConfig {
-    /// Set questions on a flip-dot band in the small panel too (built-in:
+pub struct BoardConfig {
+    /// "flip-dot" (built-in) or "split-flap".
+    pub style: Option<String>,
+    /// Set questions on a board in the small panel too (built-in:
     /// false). The full-screen interview always uses the board.
     pub panel: Option<bool>,
-    /// Painted face of the discs: "white" (built-in) or "yellow".
+    /// Painted face of the flip-dot discs: "white" (built-in) or "yellow".
     pub disc: Option<String>,
-    /// Quiet clatter as discs turn (built-in: false).
+    /// Quiet clatter as the board changes (built-in: false).
     pub sound: Option<bool>,
 }
 
@@ -214,8 +216,8 @@ pub struct Config {
     pub widgets: std::collections::HashMap<String, serde_json::Value>,
     /// Where `kind: "secret"` answers are encrypted to, and with which tools.
     pub secrets: SecretsConfig,
-    /// Flip-dot board: small-panel use, disc colour, sound.
-    pub flipdot: FlipdotConfig,
+    /// Mechanical board: style, small-panel use, disc colour, sound.
+    pub board: BoardConfig,
 }
 
 impl Config {
@@ -338,13 +340,14 @@ mod tests {
     }
 
     #[test]
-    fn flipdot_is_optional_and_strict() {
+    fn board_is_optional_and_strict() {
         let cfg: Config = serde_json::from_str("{}").unwrap();
-        assert!(cfg.flipdot.panel.is_none() && cfg.flipdot.sound.is_none());
-        let cfg: Config = serde_json::from_str(r#"{"flipdot":{"panel":true,"disc":"yellow"}}"#).unwrap();
-        assert_eq!(cfg.flipdot.panel, Some(true));
-        assert_eq!(cfg.flipdot.disc.as_deref(), Some("yellow"));
-        assert!(serde_json::from_str::<Config>(r#"{"flipdot":{"colour":"x"}}"#).is_err());
+        assert!(cfg.board.panel.is_none() && cfg.board.sound.is_none());
+        let cfg: Config = serde_json::from_str(r#"{"board":{"style":"split-flap","panel":true,"disc":"yellow"}}"#).unwrap();
+        assert_eq!(cfg.board.panel, Some(true));
+        assert_eq!(cfg.board.style.as_deref(), Some("split-flap"));
+        assert_eq!(cfg.board.disc.as_deref(), Some("yellow"));
+        assert!(serde_json::from_str::<Config>(r#"{"board":{"colour":"x"}}"#).is_err());
     }
 
     #[test]

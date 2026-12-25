@@ -61,6 +61,11 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
    keyboard users who need more than that. */
 .interview__zone:focus-visible { outline: 2px solid #ecebe6; outline-offset: 5px; border-radius: 6px; }
 
+/* Split-flap rows don't turn for a passing pointer; a lamp lights the row. */
+.interview__zone--lit { border-radius: 6px; transition: background-color 160ms ease-out; }
+.interview__zone--lit:hover, .interview__zone--lit:focus-visible { background: rgb(255 236 200 / 0.13); }
+.interview__zone--lit:focus-visible { outline-offset: 2px; }
+
 /* The real field: takes keys, dictation and VoiceOver. Its text is shown by
    the board, so it stays invisible rather than hidden. */
 .interview__field {

@@ -18,6 +18,8 @@ export interface BoardLayout {
   rows: number;
   /** CSS px per disc. */
   pitch: number;
+  /** CSS px per row, where that differs from a column. */
+  pitchY?: number;
   /** CSS px from the canvas edge to the first disc. */
   originX: number;
   originY: number;
