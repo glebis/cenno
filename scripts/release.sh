@@ -9,11 +9,15 @@
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater key password
 #   APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH   App Store Connect key
 #   APPLE_SIGNING_IDENTITY               "Developer ID Application: … (TEAMID)"
+#   CENNO_PROVISIONING_PROFILE           path to the Developer ID profile that
+#                                        grants iCloud access (README, "iCloud
+#                                        access"); not needed with --no-icloud
 #
 # The updater key path and signing-key contents are derived here. Usage:
 #
 #   scripts/release.sh                 # build + publish from current version
 #   scripts/release.sh --dry-run       # build + make latest.json, skip push/release
+#   scripts/release.sh --no-icloud     # release without the companion relay
 #
 set -euo pipefail
 
@@ -21,10 +25,12 @@ REPO="glebis/cenno"
 KEY_PATH="${TAURI_SIGNING_PRIVATE_KEY_PATH:-$HOME/.tauri/cenno.key}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DRY_RUN=0
+ICLOUD=1
 NOTES_FILE="${RELEASE_NOTES_FILE:-}"
 while (($#)); do
   case "$1" in
     --dry-run)    DRY_RUN=1 ;;
+    --no-icloud)  ICLOUD=0 ;;
     --notes-file) NOTES_FILE="$2"; shift ;;
     *) echo "error: unknown arg: $1" >&2; exit 1 ;;
   esac
@@ -41,12 +47,30 @@ for v in TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_API_KEY APPLE_API_ISSUER \
          APPLE_API_KEY_PATH APPLE_SIGNING_IDENTITY; do
   [[ -z "${!v:-}" ]] && missing+=("$v")
 done
+if ((ICLOUD)) && [[ -z "${CENNO_PROVISIONING_PROFILE:-}" ]]; then
+  missing+=("CENNO_PROVISIONING_PROFILE (or pass --no-icloud)")
+fi
 if ((${#missing[@]})); then
   echo "error: missing env vars: ${missing[*]}" >&2
   echo "see README 'Releasing an update' for what to export." >&2
   exit 1
 fi
 [[ -f "$KEY_PATH" ]] || { echo "error: signing key not found at $KEY_PATH" >&2; exit 1; }
+
+# iCloud access is a pair: the restricted entitlements, and the profile that
+# authorizes them. Both go in through one config overlay, so neither can ship
+# without the other.
+TAURI_ARGS=()
+if ((ICLOUD)); then
+  PROFILE="$(cd "$(dirname "$CENNO_PROVISIONING_PROFILE")" && pwd)/$(basename "$CENNO_PROVISIONING_PROFILE")"
+  scripts/check-icloud-profile.sh "$PROFILE" "$APPLE_SIGNING_IDENTITY"
+  TAURI_ARGS=(--config "$(P="$PROFILE" node -p 'JSON.stringify({ bundle: { macOS: {
+    entitlements: "./Entitlements.icloud.plist",
+    files: { "embedded.provisionprofile": process.env.P },
+  } } })')")
+else
+  echo "==> --no-icloud: this release cannot send questions to other devices"
+fi
 
 VERSION="$(node -p "require('./package.json').version")"
 CONF_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
@@ -78,7 +102,7 @@ fi
 echo "==> building (signed, notarized, updater artifacts)"
 PATH="/usr/bin:$PATH" \
 TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY_PATH")" \
-  npx tauri build
+  npx tauri build ${TAURI_ARGS[@]+"${TAURI_ARGS[@]}"}
 
 BUNDLE="src-tauri/target/release/bundle"
 DMG="$(ls "$BUNDLE"/dmg/cenno_"$VERSION"_*.dmg)"
@@ -101,12 +125,15 @@ if grep -qE 'com\.apple\.developer\.icloud|com\.apple\.developer\.team-identifie
   if [[ ! -f "$APP/Contents/embedded.provisionprofile" ]]; then
     echo "error: bundle carries RESTRICTED entitlements but has no" >&2
     echo "       Contents/embedded.provisionprofile — AMFI will SIGKILL it at" >&2
-    echo "       launch (the 0.3.0 brick). Either remove the iCloud/CloudKit" >&2
-    echo "       entitlements from src-tauri/Entitlements.plist for Developer-ID" >&2
-    echo "       builds, or embed a Developer ID provisioning profile that" >&2
-    echo "       authorizes the iCloud.app.cenno container." >&2
+    echo "       launch (the 0.3.0 brick). Restricted entitlements belong only" >&2
+    echo "       in Entitlements.icloud.plist, which this script pairs with a" >&2
+    echo "       profile." >&2
     exit 1
   fi
+fi
+if ((ICLOUD)) && ! grep -q 'com\.apple\.developer\.icloud-services' <<<"$ENTS"; then
+  echo "error: the bundle was signed without iCloud access." >&2
+  exit 1
 fi
 
 # (2) Live spawn test: actually launch the built binary and require it to stay
@@ -189,9 +216,14 @@ fi
 echo "==> pushing main"
 git push origin main
 
+# The marketing site looks for this marker to know whether the released build
+# can reach the companion app; it does not render on GitHub.
+RELEASE_BODY="${BODY:-Release $TAG. See CHANGELOG.md.}"
+((ICLOUD)) && RELEASE_BODY+=$'\n\n<!-- cenno:icloud -->'
+
 echo "==> creating GitHub release $TAG"
 gh release create "$TAG" --repo "$REPO" --title "cenno $TAG" \
-  --notes "${BODY:-Release $TAG. See CHANGELOG.md.}" \
+  --notes "$RELEASE_BODY" \
   "$STAGE/$(basename "$DMG")" \
   "$STAGE/cenno.app.tar.gz" \
   "$STAGE/cenno.app.tar.gz.sig" \

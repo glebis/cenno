@@ -242,7 +242,7 @@ Every prompt outcome — answered or timed out — is recorded in
 (`0600`) database — FileVault covers it at rest. Screen capture adds no cenno
 network path, but captured context is returned to the requesting agent and may
 reach that agent's model provider. Separately, the optional CloudKit companion
-relay, user-initiated **Check for updates…**, and optional one-time voice-model
+relay (off unless you turn it on in Settings), user-initiated **Check for updates…**, and optional one-time voice-model
 download can use the network. See [SECURITY.md](SECURITY.md) for the exact
 boundaries.
 
@@ -316,6 +316,16 @@ environment it needs.
     `APPLE_API_KEY_PATH=~/path/to/AuthKey_XXXX.p8`
   - `APPLE_SIGNING_IDENTITY="Developer ID Application: …"`
 
+- **iCloud access** — a Developer ID provisioning profile, so the companion
+  relay works in the released app. In the Apple developer portal, check that the
+  App ID `app.cenno` has **iCloud (CloudKit)** enabled with the container
+  `iCloud.app.cenno`, then
+  [create a profile](https://developer.apple.com/account/resources/profiles/add)
+  of type **Developer ID** for it, using the certificate you sign with.
+  - `CENNO_PROVISIONING_PROFILE=~/path/to/cenno.provisionprofile`
+  - `scripts/check-icloud-profile.sh <profile> "$APPLE_SIGNING_IDENTITY"` says
+    whether it will work. `scripts/release.sh --no-icloud` releases without it.
+
 Store all of these in the KeePassXC vault (see the signing-key note) and
 export them at release time — none should be hard-coded in a script or shell
 history.
@@ -335,6 +345,10 @@ history.
    APPLE_SIGNING_IDENTITY="Developer ID Application: …" \
    npx tauri build
    ```
+
+   For iCloud access the script also passes `--config` with
+   `Entitlements.icloud.plist` and the profile, always as a pair: the
+   entitlements without the profile make macOS kill the app at launch.
 
    `createUpdaterArtifacts` (set in `tauri.conf.json`) makes this emit
    `cenno.app.tar.gz` + `cenno.app.tar.gz.sig` next to the notarized DMG.

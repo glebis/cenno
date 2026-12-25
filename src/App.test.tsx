@@ -214,6 +214,41 @@ describe("App answered state machine", () => {
   });
 });
 
+describe("App prompt answered on another device", () => {
+  const emitResolved = (id: string) =>
+    act(async () => {
+      for (const { event, cb } of mocks.listeners) {
+        if (event === "prompt-resolved") cb({ payload: id });
+      }
+    });
+
+  it("takes the answered prompt off screen and hides", async () => {
+    await renderApp();
+    emitPrompt(moodEvent(40));
+    mocks.pending = [];
+    await emitResolved("p_0");
+    expect(screen.queryByText("How are you feeling?")).toBeNull();
+    expect(mocks.hide).toHaveBeenCalled();
+  });
+
+  it("moves on to the next waiting prompt", async () => {
+    await renderApp();
+    emitPrompt(moodEvent(40));
+    mocks.pending = [secondEvent(40)];
+    await emitResolved("p_0");
+    expect(screen.getByText("Second question?")).toBeTruthy();
+    expect(mocks.hide).not.toHaveBeenCalled();
+  });
+
+  it("leaves the screen alone when a queued prompt was the one answered", async () => {
+    await renderApp();
+    emitPrompt(moodEvent(40));
+    await emitResolved("p_1");
+    expect(screen.getByText("How are you feeling?")).toBeTruthy();
+    expect(mocks.hide).not.toHaveBeenCalled();
+  });
+});
+
 describe("App ask_sequence instant advance", () => {
   it("a non-last seq step answered does NOT hide or linger; the next step swaps in", async () => {
     await renderApp();

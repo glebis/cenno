@@ -79,7 +79,7 @@ pub struct CennoServer {
     /// applied when an agent omits `timeout_s`.
     default_timeout_s: u64,
     /// Cross-device routing policy (which companion devices a prompt reaches).
-    routing: crate::routing::RoutingConfig,
+    routing: crate::routing::SharedRouting,
     screen_context: ScreenContextServices,
     tool_router: ToolRouter<Self>,
 }
@@ -91,7 +91,7 @@ impl CennoServer {
         dismiss: DismissFn,
         db: Option<Db>,
         default_timeout_s: u64,
-        routing: crate::routing::RoutingConfig,
+        routing: crate::routing::SharedRouting,
         screen_context: ScreenContextServices,
     ) -> Self {
         Self {
@@ -110,7 +110,7 @@ impl CennoServer {
     /// and the agent's optional `device_hint`.
     fn resolve_routing(&self, device_hint: Option<&str>) -> crate::routing::Routed {
         let hint = device_hint.and_then(crate::routing::DeviceClass::parse_hint);
-        self.routing.resolve(hint)
+        self.routing.get().resolve(hint)
     }
 }
 
@@ -292,17 +292,10 @@ impl CennoServer {
             Arc::new(parking_lot::Mutex::new(String::new()));
         let captured_id2 = captured_id.clone();
 
-        // Serialise the params once for the CloudKit payload (fire-and-forget).
-        // The validated audio data URI is stripped first: it can be megabytes,
-        // and CloudKit records have a hard 1 MB field limit — a jingle would
-        // silently fail the whole relay write. Companion devices get the
-        // question and the oversize note, never the payload.
-        //
         // Secret prompts are NEVER relayed. Two independent reasons: the age key
         // that can decrypt the result lives on this Mac, and a prompt answered on
         // a phone would have to carry the value back through CloudKit. A
         // credential is typed on the machine that stores it, or not at all.
-        let payload_for_relay = serde_json::to_string(&params.for_companion()).unwrap_or_default();
         let timeout_for_relay = params.timeout_secs(Some(self.default_timeout_s));
         // Resolve cross-device routing from policy + the agent's hint. A secret
         // prompt stays local regardless of what the policy or the agent asked for.
@@ -317,15 +310,9 @@ impl CennoServer {
             .ask(params.clone(), |id, req| {
                 *captured_id2.lock() = id.to_string();
                 (self.notify)(id, req, None);
-                // Publish to CloudKit so the eligible companion devices can pick
+                // Publish to iCloud so the eligible companion devices can pick
                 // it up (no-op when no device is an eligible target).
-                crate::relay::write_prompt(
-                    id,
-                    &payload_for_relay,
-                    &routed.targets,
-                    routed.grace_s,
-                    timeout_for_relay,
-                );
+                crate::relay::publish(id, req, &routed, timeout_for_relay);
             })
             .await;
 
@@ -341,21 +328,12 @@ impl CennoServer {
                     eprintln!("cenno db: failed to record prompt {prompt_id}: {e}");
                 }
             }
-            // Update CloudKit state so the companion hides the prompt — only if
-            // the prompt was actually published (a companion device was eligible).
-            // A stored secret is reported to companions as answered WITHOUT an
-            // answer payload: they must never learn the value, and the receipt
-            // (name, hint, path) is of no use to a device that cannot decrypt it.
+            // Withdraw the prompt from the companions — only if it was actually
+            // published. The answer is never uploaded: a companion needs to
+            // know the prompt is settled, not what was said.
             if !routed.targets.is_empty() {
-                let (state, answer_json) = match &resp {
-                    crate::protocol::AskResponse::Answered { .. } => {
-                        let j = serde_json::to_string(&resp).unwrap_or_default();
-                        ("answered", Some(j))
-                    }
-                    crate::protocol::AskResponse::SecretStored { .. } => ("answered", None),
-                    crate::protocol::AskResponse::TimedOut { .. } => ("timed_out", None),
-                };
-                crate::relay::update_state(&prompt_id, state, answer_json.as_deref());
+                let answered = !matches!(resp, crate::protocol::AskResponse::TimedOut { .. });
+                crate::relay::finish(&prompt_id, answered);
             }
         }
 
@@ -539,7 +517,7 @@ pub async fn start_socket_server(
     dismiss: impl Fn() + Send + Sync + 'static,
     db: Option<Db>,
     default_timeout_s: u64,
-    routing: crate::routing::RoutingConfig,
+    routing: impl Into<crate::routing::SharedRouting>,
     screen_context: ScreenContextServices,
 ) -> anyhow::Result<()> {
     // Concurrent GUI launches are prevented by tauri-plugin-single-instance
@@ -566,6 +544,7 @@ pub async fn start_socket_server(
 
     let notify: NotifyFn = Arc::new(notify);
     let dismiss: DismissFn = Arc::new(dismiss);
+    let routing = routing.into();
     tokio::spawn(async move {
         loop {
             let (stream, _) = match listener.accept().await {

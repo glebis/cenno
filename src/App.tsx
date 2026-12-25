@@ -398,6 +398,19 @@ function App() {
     };
   }, []);
 
+  // Answered on the iPhone, iPad or Watch: Rust has already settled the prompt.
+  // If it is the one on screen, move on; a queued one is simply gone from the
+  // registry. A prompt in its post-answer linger advances on its own timer.
+  useEffect(() => {
+    const unlisten = listen<string>("prompt-resolved", (event) => {
+      if (activeRef.current?.prompt.id !== event.payload || answeredRef.current) return;
+      void advanceOrHide();
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
+
   // Whenever a prompt reaches the screen — fresh, replayed, or pulled off the
   // queue — tell Rust it's shown so its timeout starts now, not when it was
   // received. A prompt waiting its turn in the queue thus can't expire before
