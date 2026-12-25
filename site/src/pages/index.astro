@@ -38,6 +38,20 @@ try {
 } catch {
   /* offline build → not claimed */
 }
+
+// The companion only gets prompts from a Mac build with the iCloud entitlement,
+// so the beta note is checked against the released source in the same way.
+let ICLOUD_RELEASED = false;
+try {
+  const res = await fetch(
+    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src-tauri/Entitlements.plist`,
+  );
+  // The whole key element: the file also names it in a comment.
+  ICLOUD_RELEASED =
+    res.ok && (await res.text()).includes("<key>com.apple.developer.icloud-services</key>");
+} catch {
+  /* offline build → not claimed */
+}
 const LOOKS = [
   { id: "flip-dot", label: "Flip-dot" },
   { id: "split-flap", label: "Split-flap" },
@@ -398,9 +412,9 @@ const panels = [
           </ul>
           <div class="beta" id="beta">
             <p>
-              <strong>In beta on TestFlight.</strong> The Mac download (v{VERSION}) can't
-              send prompts to other devices yet: its iCloud link is switched off.
-              Email me if you'd like to join the beta.
+              <strong>In beta on TestFlight.</strong> {ICLOUD_RELEASED
+                ? "Email me and I'll send you an invite."
+                : `The Mac download (v${VERSION}) can't send prompts to other devices yet: its iCloud link is switched off. Email me if you'd like to join the beta.`}
             </p>
             <div class="cta-row">
               <a class="btn btn-solid" href={`mailto:${EMAIL}?subject=cenno%20companion%20beta&body=Hi%20Gleb%20%E2%80%94%20I%27d%20like%20to%20try%20the%20cenno%20iPhone%20%26%20Watch%20beta.`}>Email to join</a>
