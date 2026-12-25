@@ -16,18 +16,37 @@
   -webkit-user-select: none;
 }
 
-/* Painted sheet-metal strips holding the board. */
+/* Strips at the top and bottom edge, there only while the pointer is on them,
+   the keyboard is in them, or dictation runs. */
 .interview__strip {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 24px;
   padding: 0 24px;
-  background: linear-gradient(rgb(255 255 255 / 0.025), rgb(0 0 0 / 0.12)) var(--board-strip);
-  box-shadow: inset 0 1px rgb(255 255 255 / 0.08), inset 0 -1px rgb(0 0 0 / 0.5);
   font-size: var(--cenno-type-caption, 13px);
   color: var(--board-dim);
 }
+/* Not quite opaque: Chromium cuts a WebGL canvas on the wrong side when
+   something opaque covers its edge. */
+.interview__strip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgb(255 255 255 / 0.025), rgb(0 0 0 / 0.12)) color-mix(in srgb, var(--board-strip) 96%, transparent);
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.08), inset 0 -1px rgb(0 0 0 / 0.5);
+}
+footer.interview__strip { inset: auto 0 0; }
+.interview__strip::before, .interview__strip > * { opacity: 0; transition: opacity 180ms ease-out; }
+.interview__strip:is(:hover, :has(:focus-visible), .interview__strip--held)::before,
+.interview__strip:is(:hover, :has(:focus-visible), .interview__strip--held) > * { opacity: 1; }
+/* A note to the question, or a problem, is never hidden. */
+.interview__strip > .interview__body { opacity: 1; justify-self: start; }
+.interview__body:not(:empty) { padding: 5px 10px; border-radius: 6px; background: var(--board-strip); }
 /* The title sits left: a camera notch can cover the middle of the top strip. */
 header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
 .interview__name { color: var(--board-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,7 +67,7 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
 .interview__body { max-height: 40px; overflow-y: auto; line-height: 1.4; }
 .interview__hint { grid-column: 3; text-align: right; }
 
-.interview__board { position: relative; }
+.interview__board { position: absolute; inset: 0; }
 
 .interview__zone {
   position: absolute;
@@ -85,9 +104,10 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
 .interview__spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .interview__word { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 44px; font-weight: 600; }
 
+/* Clear of the strips, 46px each. */
 .interview__plain {
   position: absolute;
-  inset: 0;
+  inset: 46px 0;
   display: grid;
   place-items: center;
 }
@@ -109,7 +129,7 @@ header.interview__strip { grid-template-columns: auto minmax(0, 1fr) auto; }
   --board-text: var(--cenno-text);
   --board-dim: var(--cenno-text-dim);
 }
-.interview--panel .interview__strip { background: none; box-shadow: none; }
+.interview--panel .interview__strip::before { background: none; box-shadow: none; }
 .interview--panel .interview__enlarged { animation: interview-appear 320ms ease-out; }
 @keyframes interview-appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {

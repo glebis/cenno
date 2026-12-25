@@ -35,6 +35,15 @@ export class Page {
       this.ink[y * this.cols + x + i] = ink;
     });
   }
+  /** This page on a board of `rows` rows, `above` rows down. */
+  within(rows: number, above: number): Page {
+    const out = new Page(this.cols, rows);
+    for (let i = 0; i < this.chars.length && i + above * this.cols < out.chars.length; i++) {
+      out.chars[i + above * this.cols] = this.chars[i];
+      out.ink[i + above * this.cols] = this.ink[i];
+    }
+    return out;
+  }
   line(y: number): string {
     return this.chars.slice(y * this.cols, (y + 1) * this.cols).join("").trimEnd();
   }

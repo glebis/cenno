@@ -7,7 +7,8 @@
  */
 import type { Prompt } from "../PromptPanel";
 import { lineDelays } from "../flipdot/motion";
-import { boardKind, type ScreenState, type Spot, type Zone } from "../flipdot/screen";
+import { boardKind, type Screen, type ScreenState, type Spot, type Zone } from "../flipdot/screen";
+import { acrossLines, breakLines, firstShown, lineAt, selectionIn } from "../flipdot/typing";
 import { canFlap, toFlaps, wrapFlaps } from "./drum";
 import { Page } from "./flaps";
 
@@ -17,6 +18,7 @@ export interface FlapScreen {
   rowDelay: Float32Array;
   /** Where the typing is; see the disc board's Screen. */
   caret?: Spot;
+  acrossLines?: Screen["acrossLines"];
 }
 
 /** Empty modules at either side. */
@@ -67,14 +69,14 @@ export function composeFlaps(prompt: Prompt, state: ScreenState, cols: number, r
     const room = rows - top - y;
     if (room < 1) continue;
     title.forEach((l, i) => page.print(x, top + i, l));
-    const answers = state.writing ? writing(page, state, kind !== "text", x, y, wide, room) : choices(page, prompt, state, kind, x, y, wide, room);
+    const typed = state.writing ? writing(page, state, kind !== "text", x, y, wide, room) : null;
+    const answers = state.writing ? typed?.zones : choices(page, prompt, state, kind, x, y, wide, room);
     if (!answers) continue;
-    // Typing ends in the last underscore on the board; no button has one.
-    const end = state.writing ? page.chars.lastIndexOf("_") : -1;
     return {
       picture: page,
       zones: answers,
-      caret: end < 0 ? undefined : { x: end % cols, y: Math.floor(end / cols), h: 1 },
+      caret: typed?.caret,
+      acrossLines: typed?.acrossLines,
       rowDelay: lineDelays(
         rows,
         title.map((_, i) => top + i),
@@ -133,16 +135,36 @@ function choices(
 
 function writing(
   page: Page, state: ScreenState, back: boolean, x: number, y: number, wide: number, room: number,
-): Zone[] | null {
+): Pick<FlapScreen, "zones" | "caret" | "acrossLines"> | null {
   const send = state.draft.trim() ? "Next" : "Skip";
   const rows: Row[] = [{ id: "send", text: `→ ${send.toUpperCase()}`, label: send === "Next" ? send : "Skip this question" }];
   if (back) rows.push({ id: "back", text: "← CHOICES", label: "Back to choices" });
   const space = room - 2;
   if (space < 1) return null;
-  // A long answer scrolls: the end stays in view, where the typing is. The
-  // whole text stays in the real field and is what gets sent.
-  const lines = wrapFlaps(`${state.draft}_`, wide).slice(-space);
-  lines.forEach((l, i) => page.print(x, y + i, l));
+  const { draft } = state;
+  const selection = selectionIn(draft, state.selection);
+  const head = selection.backward ? selection.from : selection.to;
+  const flapsOf = (text: string) => width(toFlaps(text));
+  // One flap stays free at the end of a line, for the cursor.
+  const all = breakLines(draft, (text) => flapsOf(text) < wide);
+  // A long answer scrolls: the part with the cursor stays in view. The whole
+  // text stays in the real field and is what gets sent.
+  const first = firstShown(all, head, space);
+  const lines = all.slice(first, first + space);
+  lines.forEach((l, i) => {
+    page.print(x, y + i, toFlaps(draft.slice(l.start, l.end)).slice(0, wide));
+    const from = Math.max(l.start, selection.from);
+    const to = Math.min(l.end, selection.to);
+    // Selected letters are yellow.
+    if (from < to) page.print(x + flapsOf(draft.slice(l.start, from)), y + i, toFlaps(draft.slice(from, to)), YELLOW);
+  });
+  const line = all[lineAt(all, head)];
+  const caret = { x: x + Math.min(wide - 1, flapsOf(draft.slice(line.start, head))), y: y + lineAt(all, head) - first, h: 1 };
+  if (selection.from === selection.to) {
+    // On a letter the cursor is the letter itself, in yellow.
+    const under = page.chars[caret.y * page.cols + caret.x];
+    page.print(caret.x, caret.y, under === " " ? "_" : under, under === " " ? 0 : YELLOW);
+  }
   const at = y + Math.min(space, Math.max(3, lines.length)) + 1;
   let cx = x;
   const zones = rows.map((r) => {
@@ -152,7 +174,7 @@ function writing(
   });
   if (cx - 3 - x > wide) return null;
   print(page, rows, zones, state);
-  return zones;
+  return { zones, caret, acrossLines: (index, by) => acrossLines(draft, all, index, by, flapsOf) };
 }
 
 /** A closing word in the middle of the board. */

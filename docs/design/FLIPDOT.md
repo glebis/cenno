@@ -63,8 +63,9 @@ checks both. On flip-dots the pressed answer is a solid block in every scheme.
 
 ## Sound
 
-Every disc and flap that moves makes its own small hit at that moment, so the
-sound follows the picture. At most 900 hits are mixed per change. There are
+Only a new question and the closing word are heard; typing, hovering and moving
+about are silent. Then every disc and flap that moves makes its own small hit at
+that moment, so the sound follows the picture. At most 900 hits are mixed per change. There are
 eight recorded variants per board, shifted a little in pitch, with their highs
 filtered off. They were generated with ElevenLabs sound effects (prompts in
 `scripts/boardsound/build-samples.py`) and are embedded when the app is built;
@@ -79,7 +80,10 @@ synthesised clatter instead.
 
 The picture is decorative (`aria-hidden`). Real buttons and a real text field
 lie exactly over the drawn ones, so keyboard, dictation and VoiceOver work as
-usual.
+usual. The board draws the real field's cursor and selection. Arrow keys move
+between answers and buttons; Down on the last line of an answer leaves it for the
+buttons. The strips at the top and bottom edge show while the pointer or the
+keyboard focus is in them; a note to the question stays visible.
 
 ## When the board steps aside
 

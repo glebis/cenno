@@ -13,7 +13,8 @@
 import type { Prompt } from "../PromptPanel";
 import { lineDelays } from "./motion";
 import { Bitmap } from "./board";
-import { canSet, drawText, FONT_SIZES, metrics, textWidth, wrap, type FontSize } from "./font";
+import { canSet, drawText, FONT_SIZES, metrics, normalize, textWidth, wrap, type FontSize } from "./font";
+import { acrossLines, breakLines, firstShown, lineAt, selectionIn, type Selection } from "./typing";
 
 export interface Zone {
   id: string;
@@ -30,6 +31,8 @@ export interface ScreenState {
   /** Typing an answer in one's own words. */
   writing: boolean;
   draft: string;
+  /** What is selected in the draft; absent means the cursor is at its end. */
+  selection?: Selection;
   /** Zone under the pointer or holding focus. */
   active: string | null;
   /** Zone just pressed, shown filled until the next question arrives. */
@@ -52,6 +55,8 @@ export interface Screen {
   rowDelay: Float32Array;
   /** Where the typing is, so that macOS puts its input bubbles there. */
   caret?: Spot;
+  /** Cursor position one line up or down; null when there is none. */
+  acrossLines?: (index: number, by: -1 | 1) => number | null;
 }
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7];
@@ -116,6 +121,7 @@ interface Block {
   draw: (pic: Bitmap, top: number) => Zone[];
   /** The typing cursor, its row counted from the block's top. */
   caret?: Spot;
+  acrossLines?: Screen["acrossLines"];
 }
 
 /** Boxes in rows, left to right; null when one is wider than the board. */
@@ -159,13 +165,22 @@ function answers(prompt: Prompt, state: ScreenState, x: number, width: number, r
   const back = kind !== "text";
 
   if (state.writing) {
-    const size = (["medium", "small"] as const).find(
-      (s) => wrap(state.draft + "_", s, width).length * lineHeight(s) <= room - 20,
-    ) ?? "small";
-    const all = wrap(state.draft, size, width - 3);
-    // A long answer scrolls: the board shows the end, where the typing is.
+    const { draft } = state;
+    const selection = selectionIn(draft, state.selection);
+    const head = selection.backward ? selection.from : selection.to;
+    const broken = (s: FontSize) => breakLines(draft, (text) => textWidth(normalize(text), s) <= width - 3);
+    const size = (["medium", "small"] as const).find((s) => broken(s).length * lineHeight(s) <= room - 20) ?? "small";
+    const all = broken(size);
+    // A long answer scrolls: the board shows the part with the cursor.
     // The whole text stays in the real field and is what gets sent.
-    const lines = all.slice(-Math.max(1, Math.floor((room - 20) / lineHeight(size))));
+    const space = Math.max(1, Math.floor((room - 20) / lineHeight(size)));
+    const first = firstShown(all, head, space);
+    const lines = all.slice(first, first + space);
+    /** Column where the letter at `index` starts. */
+    const column = (start: number, index: number) => {
+      const before = normalize(draft.slice(start, index));
+      return before === "" ? 0 : Math.min(width - 2, textWidth(before, size) + 1);
+    };
     const f = metrics(size);
     const shown = Math.max(2, lines.length);
     const actions = boxes(
@@ -177,15 +192,36 @@ function answers(prompt: Prompt, state: ScreenState, x: number, width: number, r
     );
     if (!actions) return null;
     const h = shown * lineHeight(size) + 4;
-    const last = lines[lines.length - 1];
-    const caret = { x: x + (last ? textWidth(last, size) + 2 : 0), y: (lines.length - 1) * lineHeight(size), h: f.cap };
+    const at = lineAt(all, head);
+    const inside = head < all[at].end;
+    // Between two letters there is a single column, so the cursor is thin there
+    // and stands out by its height.
+    const caret = {
+      x: x + Math.max(0, column(all[at].start, head) + (inside ? -1 : head > all[at].start ? 1 : 0)),
+      y: (at - first) * lineHeight(size),
+      h: f.cap,
+    };
     return {
       height: h + 4 + actions.height,
       caret,
+      acrossLines: (index, by) => acrossLines(draft, all, index, by, (text) => textWidth(normalize(text), size)),
       draw: (pic, top) => {
-        lines.forEach((l, i) => drawText(pic.set, l, size, x, top + i * lineHeight(size)));
+        lines.forEach((l, i) => {
+          const y = top + i * lineHeight(size);
+          drawText(pic.set, normalize(draft.slice(l.start, l.end)), size, x, y);
+          const from = Math.max(l.start, selection.from);
+          const to = Math.min(l.end, selection.to);
+          if (from >= to) return;
+          // Selected letters stand dark on a lit block.
+          const left = column(l.start, from);
+          pic.fill(x + left - 1, y - 2, column(l.start, to) - left + 1, f.cap + 4);
+          drawText(pic.clear, normalize(draft.slice(from, to)), size, x + left, y);
+        });
         // A solid cursor. A blinking one would keep real discs clattering.
-        pic.fill(caret.x, top + caret.y, 2, caret.h);
+        if (selection.from === selection.to) {
+          if (inside) pic.fill(caret.x, top + caret.y - 2, 1, caret.h + 4);
+          else pic.fill(caret.x, top + caret.y, 2, caret.h);
+        }
         for (let i = 0; i < width; i += 2) pic.set(x + i, top + h - 1);
         return actions.draw(pic, top + h + 4);
       },
@@ -268,7 +304,7 @@ export function composeQuestion(prompt: Prompt, state: ScreenState, cols: number
     );
     if (progress && prompt.progress) drawProgress(pic, prompt.progress, mx, width, rows - my - 2);
     const caret = block.caret && { ...block.caret, y: blockTop + block.caret.y };
-    return { picture: pic, zones, rowDelay, caret };
+    return { picture: pic, zones, rowDelay, caret, acrossLines: block.acrossLines };
   }
   return null;
 }
@@ -322,4 +358,21 @@ export function composeTitle(title: string, cols: number, maxRows: number): Bitm
     return pic;
   }
   return null;
+}
+
+/**
+ * The same screen on a taller board: `above` empty rows, then the screen, then
+ * empty rows down to `rows`.
+ */
+export function placed<P, S extends { picture: P; zones: Zone[]; rowDelay: Float32Array; caret?: Spot }>(
+  screen: S, picture: P, above: number, rows: number,
+): S {
+  const { rowDelay, caret } = screen;
+  return {
+    ...screen,
+    picture,
+    zones: screen.zones.map((z) => ({ ...z, y: z.y + above })),
+    caret: caret && { ...caret, y: caret.y + above },
+    rowDelay: Float32Array.from({ length: rows }, (_, y) => rowDelay[Math.min(rowDelay.length - 1, Math.max(0, y - above))]),
+  };
 }

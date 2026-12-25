@@ -27,7 +27,7 @@ export function InterviewNudge({ prompt, onBegin, onStay, onLater }: {
       </div>
       <div className="nudge" data-tauri-drag-region>
         <h1>{prompt.seq?.title ?? "Do you have a moment?"}</h1>
-        <p>{total === 1 ? "One question" : `${total} questions`}, full screen</p>
+        <p>{total === 1 ? "One question" : `${total} questions`}, full screen. Esc brings you back here.</p>
         <div className="nudge__row">
           <button type="button" className="nudge__begin" onClick={onBegin}>Begin</button>
           <button type="button" onClick={onStay}>Answer here</button>

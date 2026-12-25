@@ -28,6 +28,12 @@ export class Bitmap {
   fill(x: number, y: number, w: number, h: number, on = true): void {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) (on ? this.set : this.clear)(i, j);
   }
+  /** This picture on a board of `rows` rows, `above` rows down. */
+  within(rows: number, above: number): Bitmap {
+    const out = new Bitmap(this.cols, rows);
+    out.data.set(this.data.subarray(0, (rows - above) * this.cols), above * this.cols);
+    return out;
+  }
 }
 
 export type WriteMode =

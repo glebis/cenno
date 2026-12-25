@@ -111,6 +111,37 @@ describe("InterviewWindow", () => {
     expect(calls("interview_close")).toHaveLength(1);
   });
 
+  it("moves between answers with the arrow keys and answers with Return", async () => {
+    m.current = event(0, "scale", "How focused were you?");
+    render(<InterviewWindow />);
+    await wait(1000);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "1, not at all" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "3" }));
+    fireEvent.click(document.activeElement!);
+    await wait(400);
+    expect(calls("answer_prompt")[0][1]).toMatchObject({ answer: "3" });
+  });
+
+  it("leaves the text for the buttons only below its last line", async () => {
+    m.current = event(0, "text", "What next?");
+    render(<InterviewWindow />);
+    await wait(1000);
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(text, { target: { value: "one\ntwo" } });
+    text.setSelectionRange(1, 1);
+    fireEvent.keyDown(text, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(text);
+    expect(text.selectionStart).toBe(5);
+    fireEvent.keyDown(text, { key: "ArrowLeft" }); // the field's own business
+    expect(document.activeElement).toBe(text);
+    text.setSelectionRange(5, 5);
+    fireEvent.keyDown(text, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Next" }));
+  });
+
   it("enlarges in proportion, but never past the screen or below the small panel", () => {
     expect(panelScale(1512, 900, 260)).toBeCloseTo((900 * 0.96) / 340);
     expect(panelScale(1512, 900, 560) * 560).toBeLessThanOrEqual(900);

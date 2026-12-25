@@ -23,11 +23,12 @@ import { getAgentColors, getBoard } from "../userConfig";
 import { useVoiceDictation } from "../voice";
 import { stashHandover } from "./handover";
 import { Bitmap, type WriteMode } from "./board";
+import { isArrow, moveFocus } from "./arrows";
 import { EnlargedPanel } from "./EnlargedPanel";
 import { fitBoard, FlipBoard, prefersReducedMotion } from "./FlipBoard";
 import { schemeStyle } from "./schemes";
 import { LINE_MS, TURN_MS } from "./motion";
-import { boardKind, composeQuestion, composeWord, IDLE, startsWriting, type ScreenState } from "./screen";
+import { boardKind, composeQuestion, composeWord, IDLE, placed, startsWriting, type ScreenState } from "./screen";
 import { composeFlaps, flapWord } from "../splitflap/compose";
 import { RUN_MS } from "../splitflap/flaps";
 import { fitFlaps, SplitFlapBoard } from "../splitflap/SplitFlapBoard";
@@ -40,7 +41,8 @@ const MIN_ROWS = 108;
 /** The same for split-flap letters. */
 const MIN_LETTERS = 34;
 const MIN_LINES = 12;
-/** Space for the strips above and below the board, CSS px. */
+/** Kept free above and below the words, CSS px: the strips appear there, and a
+ *  camera notch may cover part of the top. */
 const TOP = 46;
 const BOTTOM = 46;
 
@@ -58,6 +60,9 @@ const AWAY_MS = 20 * 60_000;
 
 const call = (command: string, args?: Record<string, unknown>) =>
   invoke(command, args).catch((e) => console.error(`${command} failed:`, e));
+
+/** Pressing a button in a strip must not take the keyboard from the answer. */
+const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault();
 
 function useViewport() {
   const [size, set] = useState({ w: window.innerWidth, h: window.innerHeight });
@@ -84,6 +89,8 @@ export default function InterviewWindow() {
   /** When the current question started being written. */
   const askedAt = useRef(0);
   const field = useRef<HTMLTextAreaElement>(null);
+  /** Everything that can be answered or pressed, without the strips. */
+  const area = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const after = (ms: number, f: () => void) => {
     timers.current.push(setTimeout(f, prefersReducedMotion() ? Math.min(ms, 900) : ms));
@@ -199,20 +206,27 @@ export default function InterviewWindow() {
     const landscape = view.w >= view.h;
     const fit = (minCols: number, minRows: number, tall: number) =>
       landscape ? Math.max(minCols, Math.ceil((minRows * tall * view.w) / boardH)) : Math.round(minCols * 0.62);
-    return discs
-      ? { ...fitBoard(view.w, boardH, fit(MIN_COLS, MIN_ROWS, 1), dpr), pitchY: undefined }
-      : fitFlaps(view.w, boardH, fit(MIN_LETTERS, MIN_LINES, 1.5), dpr);
+    const cells = discs
+      ? { ...fitBoard(view.w, view.h, fit(MIN_COLS, MIN_ROWS, 1), dpr), pitchY: undefined }
+      : fitFlaps(view.w, view.h, fit(MIN_LETTERS, MIN_LINES, 1.5), dpr);
+    // The board fills the screen; only the rows between the strips are used.
+    const cellH = cells.pitchY ?? cells.pitch;
+    const above = Math.max(0, Math.ceil((TOP - cells.originY) / cellH - 0.1));
+    const used = Math.max(1, Math.floor((view.h - BOTTOM - cells.originY) / cellH + 0.1) - above);
+    return { ...cells, above, used };
   }, [view.w, view.h, boardH, discs]);
 
   const { screen, dots, page } = useMemo(() => {
-    const { cols, rows } = layout;
+    const { cols, rows, above, used } = layout;
     const live = prompt && ending === null ? prompt : null;
     if (discs) {
-      const screen = live ? composeQuestion(live, ui, cols, rows) : null;
+      const small = live ? composeQuestion(live, ui, cols, used) : null;
+      const screen = small && placed(small, small.picture.within(rows, above), above, rows);
       const dots = ending ? composeWord(ending, cols, rows) : (screen?.picture ?? new Bitmap(cols, rows));
       return { screen, dots, page: null };
     }
-    const screen = live ? composeFlaps(live, ui, cols, rows) : null;
+    const small = live ? composeFlaps(live, ui, cols, used) : null;
+    const screen = small && placed(small, small.picture.within(rows, above), above, rows);
     return { screen, dots: null, page: screen?.picture ?? flapWord(ending ?? "", cols, rows) };
   }, [prompt, ui, ending, layout, discs]);
 
@@ -261,7 +275,7 @@ export default function InterviewWindow() {
     getBase: () => ui.draft,
     onText: (draft) => {
       setMode("direct");
-      setUi((s) => ({ ...s, draft }));
+      setUi((s) => ({ ...s, draft, selection: undefined }));
     },
   });
 
@@ -272,13 +286,46 @@ export default function InterviewWindow() {
         leave();
         return;
       }
-      if (!screen || writing || plain || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (isArrow(e.key)) {
+        const on = e.target instanceof HTMLElement ? e.target : document.body;
+        const up = e.key === "ArrowUp";
+        if (on instanceof HTMLTextAreaElement || (on instanceof HTMLInputElement && /^(text|password)$/.test(on.type))) {
+          if (!up && e.key !== "ArrowDown") return;
+          const [from, to, back] = [on.selectionStart ?? 0, on.selectionEnd ?? 0, on.selectionDirection === "backward"];
+          if (on === field.current && screen?.acrossLines) {
+            // The field doesn't know where the board breaks its lines.
+            const next = screen.acrossLines(back ? from : to, up ? -1 : 1);
+            if (next !== null) {
+              e.preventDefault();
+              const anchor = e.shiftKey ? (back ? to : from) : next;
+              on.setSelectionRange(Math.min(anchor, next), Math.max(anchor, next), next < anchor ? "backward" : "forward");
+              return;
+            }
+          } else if (up ? from > 0 : to < on.value.length) return;
+          // Only past the last line does Down leave the text for the buttons.
+          if (up || e.shiftKey || from !== to) return;
+        } else if (e.shiftKey || on.closest("header, footer, select, input, [role=slider], [role=radiogroup]")) return;
+        if (area.current && moveFocus(e.key, area.current)) e.preventDefault();
+        return;
+      }
+      if (!screen || writing || plain) return;
       const zone = /^[1-9]$/.test(e.key) ? screen.zones.find((z) => z.id === (prompt?.input?.kind === "scale" ? `v${e.key}` : `v${Number(e.key) - 1}`)) : undefined;
       if (zone) press(zone.id, zone.value);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [screen, writing, plain, prompt, press, leave]);
+
+  /** Follow the cursor and selection of the real field. */
+  const follow = (el: HTMLTextAreaElement) => {
+    const selection = { from: el.selectionStart, to: el.selectionEnd, backward: el.selectionDirection === "backward" };
+    setMode("direct");
+    setUi((s) =>
+      s.selection?.from === selection.from && s.selection.to === selection.to && s.selection.backward === selection.backward
+        ? s
+        : { ...s, selection });
+  };
 
   const hover = (active: string | null) => {
     if (busy.current) return;
@@ -289,6 +336,8 @@ export default function InterviewWindow() {
   const fallback = prompt !== null && ending === null && (plain || screen === null);
   const steps = prompt?.progress;
   const cellH = layout.pitchY ?? layout.pitch;
+  // Only new questions are heard; typing and moving about stay silent.
+  const volume = sound && mode !== "direct" ? config.volume : 0;
   const caret = screen?.caret;
   const hint =
     ending !== null || !screen || plain
@@ -314,7 +363,7 @@ export default function InterviewWindow() {
       data-agent-color={surface?.fromAgent ? "true" : undefined}
       style={!surface ? schemeStyle(config.scheme) : surface.surface ? ({ "--cenno-surface": surface.surface } as CSSProperties) : undefined}
     >
-      <header className="interview__strip" style={{ height: TOP }}>
+      <header className="interview__strip" style={{ height: TOP }} onMouseDown={keepFocus}>
         <span className="interview__name">{prompt?.seq?.title ?? prompt?.agent ?? "cenno"}</span>
         <span>{steps && ending === null ? `Question ${steps.step} of ${steps.total}` : ""}</span>
         <span className="interview__tools">
@@ -330,8 +379,8 @@ export default function InterviewWindow() {
       </header>
 
       <div
+        ref={area}
         className="interview__board"
-        style={{ height: boardH }}
         // A click beside the text must not take the keyboard from it.
         onMouseDown={(e) => {
           if (writing && e.target !== field.current) e.preventDefault();
@@ -340,26 +389,26 @@ export default function InterviewWindow() {
         {!plain && page && layout.pitchY !== undefined && (
           <SplitFlapBoard
             width={view.w}
-            height={boardH}
+            height={view.h}
             layout={layout}
             picture={page}
             scheme={config.scheme}
             mode={mode}
             rowDelay={screen?.rowDelay}
-            volume={sound ? config.volume : 0}
+            volume={volume}
             onUnavailable={() => setPlain(true)}
           />
         )}
         {!plain && dots && (
           <FlipBoard
             width={view.w}
-            height={boardH}
+            height={view.h}
             layout={layout}
             picture={dots}
             mode={mode}
             rowDelay={screen?.rowDelay}
             scheme={config.scheme}
-            volume={sound ? config.volume : 0}
+            volume={volume}
             onUnavailable={() => setPlain(true)}
           />
         )}
@@ -388,7 +437,9 @@ export default function InterviewWindow() {
                   setMode("direct");
                   const draft = e.target.value;
                   setUi((s) => ({ ...s, draft }));
+                  follow(e.target);
                 }}
+                onSelect={(e) => follow(e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                   e.preventDefault();
@@ -432,7 +483,7 @@ export default function InterviewWindow() {
         )}
       </div>
 
-      <footer className="interview__strip" style={{ height: BOTTOM }}>
+      <footer className={voice.recording ? "interview__strip interview__strip--held" : "interview__strip"} style={{ height: BOTTOM }} onMouseDown={keepFocus}>
         <span className="interview__body" role={problem || voice.error ? "alert" : undefined}>
           {problem ?? voice.error ?? (!fallback && ending === null ? prompt?.body_md : "")}
         </span>

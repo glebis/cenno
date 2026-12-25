@@ -128,6 +128,14 @@ describe("question layout", () => {
     expect(compose(ask())!.caret).toBeUndefined();
   });
 
+  it("lights the selected letters", () => {
+    const lit = (from: number, to: number) =>
+      compose(ask({ input: { kind: "text" } }), { writing: true, draft: "Walk", selection: { from, to } })!
+        .picture.data.reduce((n, v) => n + v, 0);
+    expect(lit(0, 4)).toBeGreaterThan(lit(0, 2));
+    expect(lit(0, 2)).toBeGreaterThan(lit(4, 4));
+  });
+
   it("offers every answer plus one's own words", () => {
     expect(compose(ask())!.zones.map((z) => z.value ?? z.id)).toEqual(["1", "2", "3", "4", "5", "6", "7", "write"]);
     expect(compose(ask({ input: { kind: "confirm" } }))!.zones.map((z) => z.value ?? z.id)).toEqual(["yes", "no", "write"]);

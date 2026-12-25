@@ -24,6 +24,10 @@ All notable changes to cenno are documented here. The format follows
   enlarged in proportion.
 - **A board in the small panel**, off by default, and an optional quiet clatter
   made of recorded single hits.
+- **The full screen works from the keyboard.** Arrow keys move between answers
+  and buttons. While typing, the cursor and the selection are shown on the
+  board, so selecting, copying, pasting and undoing work as usual. The strips
+  with the title and buttons appear only at the pointer.
 - **Settings for full screen and sound**: which runs are offered full screen
   (suggested by the agent, every run, or none), the look, where the board may be
   heard, and how loud.

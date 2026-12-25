@@ -115,6 +115,16 @@ describe("departure-board layout", () => {
     expect(s.rowDelay[send.y]).toBeGreaterThan(s.rowDelay[1]);
   });
 
+  it("shows the cursor inside the text and what is selected", () => {
+    const type = (from: number, to: number) =>
+      compose(ask({ input: { kind: "text" } }), { writing: true, draft: "Straße zu", selection: { from, to } })!;
+    const yellow = (s: ReturnType<typeof type>) => s.picture.chars.filter((_, i) => s.picture.ink[i]).join("");
+    expect(yellow(type(7, 7))).toBe("Z"); // one letter further on the board: ß is SS
+    expect(yellow(type(0, 6))).toBe("STRASSE");
+    expect(yellow(type(9, 9))).toBe("");
+    expect(type(7, 7).acrossLines!(7, 1)).toBeNull();
+  });
+
   it("steps aside instead of cutting text, and never spells out a credential", () => {
     expect(compose(ask({ title: "why ".repeat(200) }))).toBeNull();
     expect(compose(ask({ title: "今日は？" }))).toBeNull();
