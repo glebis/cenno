@@ -144,9 +144,26 @@ fn read_config_file() -> crate::config::Config {
 /// Invalid per-agent color entries are dropped before writing so the file the
 /// app later re-reads stays clean.
 #[tauri::command]
-fn save_config_file(mut config: crate::config::Config) -> Result<(), String> {
+fn save_config_file(
+    mut config: crate::config::Config,
+    routing: tauri::State<crate::routing::SharedRouting>,
+) -> Result<(), String> {
     config.sanitize();
-    config.save()
+    config.save()?;
+    // Device routing applies from the next prompt on. Turning it on or off is
+    // also a good moment to clear anything an earlier run left in iCloud.
+    let enabled = config.routing.enabled;
+    if routing.set(config.routing).enabled != enabled {
+        crate::relay::sweep_expired();
+    }
+    Ok(())
+}
+
+/// Whether this build is signed for iCloud, so the settings window can say why
+/// the companion switch is unavailable instead of offering a dead control.
+#[tauri::command]
+fn icloud_available() -> bool {
+    crate::relay::available()
 }
 
 /// Distinct agent names seen in the history DB, for the settings window's
@@ -251,12 +268,7 @@ fn answer_prompt(
     via: String,
     muted: Option<bool>,
 ) -> bool {
-    let via = match via.as_str() {
-        "voice_text" => Via::VoiceText,
-        "choice" => Via::Choice,
-        _ => Via::Text,
-    };
-    state.resolve(&id, answer, via, muted)
+    state.resolve(&id, answer, Via::from_panel(&via), muted)
 }
 
 /// Store a credential captured by a `kind: "secret"` panel.
@@ -1005,7 +1017,11 @@ pub fn run() {
                 .unwrap_or(crate::protocol::DEFAULT_TIMEOUT_S);
             // Cross-device routing policy — cloned out before the config is moved
             // into managed state, so the MCP server can own its own copy.
-            let routing = user_config.routing.clone();
+            let routing = crate::routing::SharedRouting::from(user_config.routing.clone());
+            app.manage(routing.clone());
+            if routing.get().enabled {
+                crate::relay::sweep_expired();
+            }
             let capture_policy = user_config.capture.clone();
             // Reopen-pending global shortcut — cloned out before the config moves
             // into managed state; registered (fail-soft) just below. The settings
@@ -1169,6 +1185,21 @@ pub fn run() {
                 tray::refresh_pending_item(app.handle()); // seed initial state
             }
 
+            // An answer given on the iPhone, iPad or Watch settles the prompt
+            // exactly like one typed here, then takes it off this screen. A
+            // false resolve means this Mac already answered: nothing to do.
+            {
+                let handle = app.handle().clone();
+                let registry = registry.clone();
+                crate::relay::on_answer(move |id, answer, via| {
+                    if registry.resolve(id, answer, via, None) {
+                        if let Err(e) = handle.emit("prompt-resolved", id) {
+                            eprintln!("cenno: failed to emit prompt-resolved: {e}");
+                        }
+                    }
+                });
+            }
+
             // A restored pause needs its expiry timer re-armed, otherwise
             // prompts suppressed after this restart would only replay
             // lazily (next prompt arrival) instead of at pause end.
@@ -1263,6 +1294,7 @@ pub fn run() {
             get_user_tokens,
             read_config_file,
             save_config_file,
+            icloud_available,
             set_reopen_shortcut,
             list_agents,
             get_launch_at_login,

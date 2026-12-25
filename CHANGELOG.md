@@ -6,7 +6,22 @@ All notable changes to cenno are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Answer from your iPhone, iPad or Watch.** Settings has a new switch that
+  sends questions to the Cenno Companion app through your own private iCloud.
+  An answer given there now reaches the waiting agent and takes the question off
+  the Mac. It is off by default; answers given on the Mac are never uploaded, and
+  each question is deleted from iCloud once it is answered or expires.
+- **Release builds can carry iCloud access.** `scripts/release.sh` signs with
+  the iCloud entitlements and the provisioning profile that authorizes them, and
+  refuses one without the other.
+
 ### Fixed
+
+- **Questions no longer fail to reach iCloud after a restart.** Records were
+  named after a counter that begins again at every launch, so new questions
+  collided with old ones.
 
 - **Secret storage works when cenno is launched at login.** A GUI app started by
   launchd inherits `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, so a bare `sops` lookup

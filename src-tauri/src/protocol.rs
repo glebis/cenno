@@ -266,15 +266,6 @@ fn default_urgency() -> Urgency {
 pub const DEFAULT_TIMEOUT_S: u64 = 120;
 
 impl AskRequest {
-    /// Exclude desktop-only data from existing cross-device prompt delivery.
-    pub fn for_companion(&self) -> Self {
-        Self {
-            audio_uri: None,
-            source_session: None,
-            ..self.clone()
-        }
-    }
-
     /// Resolve the effective timeout: the agent's value, else the configured
     /// default, else [`DEFAULT_TIMEOUT_S`].
     pub fn timeout_secs(&self, config_default: Option<u64>) -> u64 {
@@ -343,6 +334,18 @@ pub enum Via {
     /// A credential captured by a `kind: "secret"` panel. The answer value is
     /// the secret itself; it is stored, never returned.
     Secret,
+}
+
+impl Via {
+    /// Map the `via` string a panel (or the companion app) reports. Anything
+    /// unrecognised counts as text; `secret` is never accepted from outside.
+    pub fn from_panel(via: &str) -> Self {
+        match via {
+            "voice_text" => Via::VoiceText,
+            "choice" => Via::Choice,
+            _ => Via::Text,
+        }
+    }
 }
 
 /// What the caller learns after a secret was captured: proof of storage plus
@@ -493,7 +496,6 @@ mod tests {
             "title": "Original", "source_session": {"provider": "codex", "id": id}
         })).unwrap();
         assert!(local.source_session.is_some());
-        assert!(serde_json::to_value(local.for_companion()).unwrap().get("source_session").is_none());
         let legacy: AskRequest = serde_json::from_str(r#"{"title":"old"}"#).unwrap();
         assert!(legacy.source_session.is_none());
         assert!(serde_json::to_value(legacy).unwrap().get("source_session").is_none());

@@ -3,7 +3,8 @@
 cenno reads two optional files from `~/.cenno/` at launch. Both are
 hot-droppable and entirely optional — with neither present, the built-in
 defaults apply. A malformed file is ignored (logged, never fatal). Changes
-take effect on the next launch.
+take effect on the next launch, except `routing` changed in Settings, which
+applies from the next question.
 
 ```
 ~/.cenno/
@@ -38,6 +39,14 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
     "denylist_hosts": ["private.example"],
     "redaction": true
   },
+  "routing": {
+    "enabled": false,             // send questions to the companion app through iCloud
+    "iphone": "fallback",         // off | fallback (after grace_s) | mirror (right away)
+    "ipad": "off",
+    "watch": "off",
+    "grace_s": 20,                // how long "fallback" devices wait
+    "allow_agent_hint": true      // let an agent narrow a prompt to one of these devices
+  },
   "secrets": {
     "dir": "~/.cenno/secrets",     // where <name>.sops.json files live
     "age_recipient": null,         // explicit age1… recipient; else SOPS_AGE_RECIPIENTS, else ~/.config/sops/age/keys.txt
@@ -46,6 +55,10 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
   "widgets": { /* see below */ }
 }
 ```
+
+`routing` needs a build with iCloud access (Settings says when it is missing)
+and the Cenno Companion app on the same iCloud account. Until `enabled` is true
+the other keys do nothing. `ask_sequence` questions and secrets stay on the Mac.
 
 Bundle identifiers are exact, case-sensitive matches. A denied host also
 denies its subdomains (`private.example` blocks `mail.private.example`) but not

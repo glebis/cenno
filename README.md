@@ -242,7 +242,7 @@ Every prompt outcome — answered or timed out — is recorded in
 (`0600`) database — FileVault covers it at rest. Screen capture adds no cenno
 network path, but captured context is returned to the requesting agent and may
 reach that agent's model provider. Separately, the optional CloudKit companion
-relay, user-initiated **Check for updates…**, and optional one-time voice-model
+relay (off unless you turn it on in Settings), user-initiated **Check for updates…**, and optional one-time voice-model
 download can use the network. See [SECURITY.md](SECURITY.md) for the exact
 boundaries.
 
@@ -294,6 +294,19 @@ npm run tokens        # rebuild CSS from tokens/tokens.json (W3C DTCG, validated
 ./scripts/demo.sh all # fire one demo prompt of each kind
 ```
 
+### Companion apps on TestFlight
+
+The iPhone app, with the Watch app inside it, is built by the **Companion**
+workflow, so you don't need Xcode. Raise `CURRENT_PROJECT_VERSION` in
+`companion/project.yml` and in the Xcode project first, since Apple refuses a
+repeated number. After that reaches `main`, start it from **Actions > Companion
+> Run workflow**. TestFlight builds expire after 90 days.
+
+It needs three repository secrets, from an App Store Connect API key with the
+**Admin** role (signing fails with a lower one): `ASC_KEY_ID`, `ASC_ISSUER_ID`
+and `ASC_KEY_P8`, the full contents of the `.p8` file. With Xcode installed,
+`scripts/companion-ipa.sh` does the same locally.
+
 ### Releasing an update
 
 In-app updates flow from GitHub releases. `scripts/release.sh` automates the
@@ -316,6 +329,18 @@ environment it needs.
     `APPLE_API_KEY_PATH=~/path/to/AuthKey_XXXX.p8`
   - `APPLE_SIGNING_IDENTITY="Developer ID Application: …"`
 
+- **iCloud access** — `src-tauri/cenno.provisionprofile`, a Developer ID
+  provisioning profile that lets the released app use the companion relay. It is
+  committed because it holds nothing secret: it ships inside every app, and is
+  useless without the private key of the certificate it names. It stops working
+  for new builds when that certificate expires (5 June 2031). To replace it,
+  [create a profile](https://developer.apple.com/account/resources/profiles/add)
+  of type **Developer ID** for the App ID `app.cenno` with the certificate you
+  sign with, and save it under the same name.
+  - `scripts/check-icloud-profile.sh src-tauri/cenno.provisionprofile "$APPLE_SIGNING_IDENTITY"`
+    says whether it will work; `release.sh` runs it first.
+    `scripts/release.sh --no-icloud` releases without iCloud access.
+
 Store all of these in the KeePassXC vault (see the signing-key note) and
 export them at release time — none should be hard-coded in a script or shell
 history.
@@ -335,6 +360,10 @@ history.
    APPLE_SIGNING_IDENTITY="Developer ID Application: …" \
    npx tauri build
    ```
+
+   For iCloud access the script also passes `--config` with
+   `Entitlements.icloud.plist` and the profile, always as a pair: the
+   entitlements without the profile make macOS kill the app at launch.
 
    `createUpdaterArtifacts` (set in `tauri.conf.json`) makes this emit
    `cenno.app.tar.gz` + `cenno.app.tar.gz.sig` next to the notarized DMG.

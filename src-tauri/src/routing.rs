@@ -10,6 +10,9 @@
 //! policy is final. The hint can only NARROW to an already-eligible class — it
 //! can never enable an `off` class nor escalate `fallback` → `mirror`.
 
+use std::sync::Arc;
+
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
 /// How a device class participates in routing. Per-class, set by the user.
@@ -77,6 +80,11 @@ fn default_allow_hint() -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RoutingConfig {
+    /// Master switch for sending prompts through iCloud. Off unless the user
+    /// turns it on: the per-class modes below have defaults that older versions
+    /// wrote into `config.json` on any settings save, so their presence there
+    /// is not consent.
+    pub enabled: bool,
     #[serde(default = "default_iphone")]
     pub iphone: DeviceMode,
     pub ipad: DeviceMode,
@@ -90,6 +98,7 @@ pub struct RoutingConfig {
 impl Default for RoutingConfig {
     fn default() -> Self {
         Self {
+            enabled: false,
             iphone: default_iphone(),
             ipad: DeviceMode::Off,
             watch: DeviceMode::Off,
@@ -130,6 +139,9 @@ impl RoutingConfig {
 
     /// Resolve eligible targets, honoring the agent hint within policy limits.
     pub fn resolve(&self, agent_hint: Option<DeviceClass>) -> Routed {
+        if !self.enabled {
+            return Routed::local();
+        }
         // Deterministic class order.
         let order = [DeviceClass::Iphone, DeviceClass::Ipad, DeviceClass::Watch];
         let eligible: Vec<DeviceClass> = order
@@ -157,13 +169,60 @@ impl RoutingConfig {
     }
 }
 
+/// The live policy, shared by the MCP server and the settings window so a
+/// change there applies to the next prompt without a restart.
+#[derive(Clone, Default)]
+pub struct SharedRouting(Arc<RwLock<RoutingConfig>>);
+
+impl SharedRouting {
+    pub fn get(&self) -> RoutingConfig {
+        self.0.read().clone()
+    }
+
+    /// Replace the policy, returning the previous one.
+    pub fn set(&self, cfg: RoutingConfig) -> RoutingConfig {
+        std::mem::replace(&mut *self.0.write(), cfg)
+    }
+}
+
+impl From<RoutingConfig> for SharedRouting {
+    fn from(cfg: RoutingConfig) -> Self {
+        Self(Arc::new(RwLock::new(cfg)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The default policy with the master switch on.
+    fn enabled() -> RoutingConfig {
+        RoutingConfig { enabled: true, ..RoutingConfig::default() }
+    }
+
+    #[test]
+    fn nothing_is_routed_until_the_user_opts_in() {
+        assert_eq!(RoutingConfig::default().resolve(None), Routed::local());
+        // What 0.7.0 wrote on any settings save must not count as opting in.
+        let saved: RoutingConfig = serde_json::from_str(
+            r#"{"iphone":"fallback","ipad":"off","watch":"off","grace_s":20,"allow_agent_hint":true}"#,
+        )
+        .unwrap();
+        assert_eq!(saved.resolve(Some(DeviceClass::Iphone)), Routed::local());
+    }
+
+    #[test]
+    fn shared_policy_changes_are_seen_by_every_clone() {
+        let shared = SharedRouting::default();
+        let server_copy = shared.clone();
+        let previous = shared.set(enabled());
+        assert!(!previous.enabled);
+        assert_eq!(server_copy.get().resolve(None).targets, "iphone:fallback");
+    }
+
     #[test]
     fn defaults_iphone_fallback_others_off() {
-        let cfg = RoutingConfig::default();
+        let cfg = enabled();
         let r = cfg.resolve(None);
         assert_eq!(r.targets, "iphone:fallback");
         assert_eq!(r.grace_s, 20);
@@ -173,7 +232,7 @@ mod tests {
     fn no_eligible_devices_yields_empty_targets() {
         let cfg = RoutingConfig {
             iphone: DeviceMode::Off,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         assert_eq!(cfg.resolve(None).targets, "");
     }
@@ -183,7 +242,7 @@ mod tests {
         let cfg = RoutingConfig {
             iphone: DeviceMode::Fallback,
             ipad: DeviceMode::Mirror,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         assert_eq!(cfg.resolve(None).targets, "iphone:fallback,ipad:mirror");
     }
@@ -193,7 +252,7 @@ mod tests {
         let cfg = RoutingConfig {
             iphone: DeviceMode::Fallback,
             ipad: DeviceMode::Mirror,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         let r = cfg.resolve(Some(DeviceClass::Ipad));
         assert_eq!(r.targets, "ipad:mirror");
@@ -206,7 +265,7 @@ mod tests {
         let cfg = RoutingConfig {
             iphone: DeviceMode::Fallback,
             ipad: DeviceMode::Off,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         assert_eq!(cfg.resolve(Some(DeviceClass::Ipad)).targets, "iphone:fallback");
     }
@@ -215,7 +274,7 @@ mod tests {
     fn hint_cannot_escalate_fallback_to_mirror() {
         let cfg = RoutingConfig {
             iphone: DeviceMode::Fallback,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         // Even hinted, iphone keeps its fallback mode.
         assert_eq!(cfg.resolve(Some(DeviceClass::Iphone)).targets, "iphone:fallback");
@@ -227,7 +286,7 @@ mod tests {
             iphone: DeviceMode::Fallback,
             ipad: DeviceMode::Mirror,
             allow_agent_hint: false,
-            ..RoutingConfig::default()
+            ..enabled()
         };
         // Hint ignored → all eligible.
         assert_eq!(
