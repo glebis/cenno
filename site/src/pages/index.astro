@@ -9,6 +9,10 @@ const GITHUB = "https://github.com/glebis/cenno";
 // Resolve the latest *released* DMG at build time; fall back to a known
 // release so the build never emits a 404 link (repo version may be ahead).
 let VERSION = "0.7.0";
+// The companion only gets prompts from a Mac build signed with iCloud access.
+// scripts/release.sh leaves this marker in the notes of such a release, since
+// the source can't tell: any release may be built without it.
+let ICLOUD_RELEASED = false;
 let DMG = `${GITHUB}/releases/download/v${VERSION}/cenno_${VERSION}_aarch64.dmg`;
 try {
   const res = await fetch("https://api.github.com/repos/glebis/cenno/releases/latest", {
@@ -16,6 +20,7 @@ try {
   });
   if (res.ok) {
     const rel = await res.json();
+    ICLOUD_RELEASED = String(rel.body ?? "").includes("<!-- cenno:icloud -->");
     const asset = rel.assets?.find((a: { name: string }) => a.name.endsWith(".dmg"));
     if (asset) {
       DMG = asset.browser_download_url;
@@ -26,32 +31,22 @@ try {
   /* offline build → fallback link */
 }
 
-// Full screen is described as available only once the released version has it:
-// ask the release's own source, so this corrects itself on the deploy that
-// scripts/release.sh runs. Any doubt → "coming in the next release".
-let FULL_SCREEN_RELEASED = false;
-try {
-  const res = await fetch(
-    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src/flipdot/InterviewWindow.tsx`,
-  );
-  FULL_SCREEN_RELEASED = res.ok;
-} catch {
-  /* offline build → not claimed */
+// Features that are built but not in every release yet are shown with a "Coming"
+// tag. The released source decides, so the tag goes away on the deploy that
+// scripts/release.sh runs. Any doubt (offline build, no answer) keeps the tag.
+async function released(file: string, needle = "") {
+  try {
+    const res = await fetch(`https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/${file}`);
+    return res.ok && (await res.text()).includes(needle);
+  } catch {
+    return false;
+  }
 }
-
-// The companion only gets prompts from a Mac build with the iCloud entitlement,
-// so the beta note is checked against the released source in the same way.
-let ICLOUD_RELEASED = false;
-try {
-  const res = await fetch(
-    `https://raw.githubusercontent.com/glebis/cenno/v${VERSION}/src-tauri/Entitlements.plist`,
-  );
-  // The whole key element: the file also names it in a comment.
-  ICLOUD_RELEASED =
-    res.ok && (await res.text()).includes("<key>com.apple.developer.icloud-services</key>");
-} catch {
-  /* offline build → not claimed */
-}
+const [HAS_FULL_SCREEN, HAS_SOURCE_LINK, HAS_CONTEXT] = await Promise.all([
+  released("src/flipdot/InterviewWindow.tsx"),
+  released("src-tauri/src/protocol.rs", "source_session"),
+  released("src-tauri/src/answer_context.rs"),
+]);
 const LOOKS = [
   { id: "flip-dot", label: "Flip-dot" },
   { id: "split-flap", label: "Split-flap" },
@@ -67,9 +62,9 @@ const SCHEMES = [
   { id: "paper", label: "Paper", base: "#cdc5b1", ink: "#1b1a18" },
 ];
 const BREW = "brew install --cask glebis/tap/cenno";
-const TITLE = "cenno — agents ask, you answer";
+const TITLE = "cenno: agents ask, you answer";
 const DESCRIPTION =
-  "cenno is a macOS menu-bar app that lets AI agents ask you questions through minimal floating panels — without stealing your focus. Your answer goes back as structured data; every exchange stays in a local database that is yours.";
+  "cenno is a macOS menu-bar app that lets AI agents ask you questions in small floating panels, without taking your keyboard. Your answer goes back as structured data and is saved on your Mac.";
 
 const SKILL_URL = `${GITHUB}/tree/main/skills/cenno`;
 
@@ -81,18 +76,15 @@ const TESTFLIGHT = "";
 
 // Supertonic voice demos, rendered offline by
 // src-tauri/examples/gen_voice_samples and converted to MP3 into /public/voices.
-// Two female + two male so visitors can hear the on-device neural voice.
 const VOICE_SAMPLES = [
-  { id: "F3", label: "Female · F3", file: "/voices/F3.mp3" },
-  { id: "F1", label: "Female · F1", file: "/voices/F1.mp3" },
-  { id: "M1", label: "Male · M1", file: "/voices/M1.mp3" },
-  { id: "M3", label: "Male · M3", file: "/voices/M3.mp3" },
+  { label: "Female voice", file: "/voices/F3.mp3" },
+  { label: "Male voice", file: "/voices/M1.mp3" },
 ];
 
 const PROMPT_UX = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
   npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
-Add cenno to this project's .mcp.json, then run a UX discovery interview — 6 questions:
+Add cenno to this project's .mcp.json, then run a UX discovery interview with 6 questions:
   1. What's the most important problem you're working on right now? (text)
   2. Who are you building for? (choice: myself / a small team / customers / still figuring out)
   3. What does success look like in 3 months? (text)
@@ -104,18 +96,18 @@ Use the question flow theme. Return a structured summary with key signals.`;
 const PROMPT_WELLBEING = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
   npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
-Add cenno to this project's .mcp.json, then run a wellbeing check-in — 5 questions:
+Add cenno to this project's .mcp.json, then run a wellbeing check-in with 5 questions:
   1. How are you feeling right now? (choice: good / tired / stressed / anxious / calm)
   2. How did you sleep last night? (scale 1–7, 1 = terrible, 7 = great)
   3. Any physical tension or discomfort? (text)
   4. Is anything weighing on your mind? (text)
   5. What would help you most right now? (choice: a break / movement / food / talk to someone / just keep going)
-Use the mood flow theme. Finish with a gentle summary — notice patterns, don't diagnose.`;
+Use the mood flow theme. Finish with a gentle summary: notice patterns, don't diagnose.`;
 
 const PROMPT_GOALS = `Install cenno if it isn't already:
   brew install --cask glebis/tap/cenno
   npx skills add https://github.com/glebis/cenno/tree/main/skills/cenno -g -y
-Add cenno to this project's .mcp.json, then run a goals alignment check-in — 5 questions:
+Add cenno to this project's .mcp.json, then run a goals alignment check-in with 5 questions:
   1. What's your single most important priority this week? (text)
   2. Are you working on it today? (confirm)
   3. How aligned does today feel with your longer-term goals? (scale 1–7)
@@ -123,18 +115,26 @@ Add cenno to this project's .mcp.json, then run a goals alignment check-in — 5
   5. One thing worth protecting time for tomorrow? (text)
 Use the reminder flow theme. Save answers to goals-checkin.md and return a short reflection.`;
 
+const RECIPES = [
+  { label: "Product discovery", desc: "Six questions before a work session or a planning call.", prompt: PROMPT_UX },
+  { label: "Wellbeing check-in", desc: "Mood, sleep, body and mind in five questions.", prompt: PROMPT_WELLBEING },
+  { label: "Goals", desc: "Five questions to get back to what matters.", prompt: PROMPT_GOALS },
+];
+
+const TOOLS = [
+  { name: "ask_user", desc: "One question: text, voice, choice, scale, confirm, a secret, a layout of your own, or just a note." },
+  { name: "ask_sequence", desc: "Several questions in one panel, one after another." },
+  { name: "get_screen_context", desc: "The text in the app in front." },
+  { name: "dismiss_pending", desc: "Takes back open questions." },
+];
+
 const panels = [
   { id: "hero", flow: "mood", label: "Introduction" },
   { id: "film", flow: "ambient", label: "Demo video" },
   { id: "widgets", flow: "paper", label: "Ways to answer" },
   { id: "fullscreen", flow: "ambient", label: "Full-screen interviews" },
-  { id: "voice", flow: "ema", label: "Voice and sound-out" },
-  { id: "companion", flow: "mood", label: "iPhone and Apple Watch" },
-  { id: "wire", flow: "question", label: "Quickstart" },
-  { id: "agents", flow: "ema", label: "Getting started for agents" },
-  { id: "data", flow: "reminder", label: "Privacy and policy" },
-  { id: "dev", flow: "paper", label: "For developers" },
-  { id: "deck", flow: "question", label: "Presentation" },
+  { id: "features", flow: "reminder", label: "Everything else it does" },
+  { id: "start", flow: "question", label: "Set it up" },
   { id: "ship", flow: "ambient", label: "Download and links" },
 ];
 ---
@@ -164,7 +164,7 @@ const panels = [
     <meta name="twitter:title" content={TITLE} />
     <meta name="twitter:description" content={DESCRIPTION} />
     <meta name="twitter:image" content="https://cenno.salient.community/og.png" />
-    <meta name="twitter:image:alt" content="cenno — agents ask, you answer" />
+    <meta name="twitter:image:alt" content="cenno: agents ask, you answer" />
     <script
       type="application/ld+json"
       set:html={JSON.stringify({
@@ -206,9 +206,9 @@ const panels = [
         <div class="hero-copy">
           <h1 class="enter enter-1">agents ask<br />you answer</h1>
           <p class="lede enter enter-2">
-            cenno gives MCP agents a polite way to reach you: a small panel slides
-            over your work — without stealing your keyboard — you tap or type, and
-            the agent gets a structured answer back.
+            cenno gives AI agents like Claude Code a polite way to reach you. A small
+            panel slides over your work without taking your keyboard. You tap or
+            type, and the agent gets your answer.
           </p>
           <div class="cta-row enter enter-3">
             <a class="btn btn-solid" href={DMG}>Download for macOS</a>
@@ -226,7 +226,7 @@ const panels = [
         <!-- interactive demo: the agent interviews you, one panel at a time -->
         <div class="demo enter enter-3" id="demo">
           <div class="demo-term" role="log" aria-label="Terminal transcript">
-            <p><span class="t-dim">$</span> claude "interview me — learn my preferences"</p>
+            <p><span class="t-dim">$</span> claude "interview me, learn my preferences"</p>
             <p class="t-dim">⏺ cenno · ask_user</p>
           </div>
           <div class="demo-panel" data-flow="question" aria-live="polite">
@@ -244,7 +244,7 @@ const panels = [
             <div class="demo-controls"></div>
             <div class="demo-dots" aria-hidden="true"></div>
           </div>
-          <p class="fine demo-hint">Live demo — answer it yourself, or let it play.</p>
+          <p class="fine demo-hint">Live demo. Answer it yourself, or let it play.</p>
         </div>
       </div>
     </section>
@@ -255,8 +255,7 @@ const panels = [
       <div class="panel-body reveal">
         <h2>A day with cenno, in 45&nbsp;seconds</h2>
         <p class="lede film-lede">
-          Morning check-ins, a picture to pick, sounds to audition, a key kept out of
-          the agent's sight, and one "Ship it?" over the terminal.
+          From the morning check-in to the last "Ship it?"
         </p>
         <video class="film" controls playsinline preload="metadata"
                poster="/video/cenno-demo-poster.jpg"
@@ -268,26 +267,18 @@ const panels = [
       </div>
     </section>
 
-    <!-- 3a · PAPER — every way to answer, live: the app's own components -->
+    <!-- PAPER — the controls, live: the app's own components -->
     <section class="panel" id="widgets" data-flow="paper" aria-label="Ways to answer">
       <div class="panel-body reveal">
         <h2>More than yes or no</h2>
         <p class="lede widgets-lede">
-          When a single choice won't do, the agent sends a richer panel: a checklist,
-          a grid of images, a few things to rate at once, a key you paste without
-          ever showing it to the agent. These are the app's own
-          controls, live — answer one and see exactly what the agent gets back.
-          Every panel also names the agent that's asking, with its logo and its own
-          color, so Claude Code and Codex never look alike. And if none of the
-          options fit, every panel except a secret one lets you answer in your own words.
+          These are the app's own controls. Pick one, answer it, and see what the
+          agent gets back. You can always answer in your own words instead, and a
+          question can play a sound first.
         </p>
         <div id="widget-gallery">
           <noscript><p class="code-note">The live panels need JavaScript.</p></noscript>
         </div>
-        <p class="code-note widgets-note">
-          The <a href={`${GITHUB}/blob/main/skills/cenno/references/a2ui-widgets.md`}>widget reference</a>
-          has the payload for each one.
-        </p>
       </div>
     </section>
 
@@ -297,14 +288,9 @@ const panels = [
       <div class="panel-body reveal">
         <h2>Take the whole screen</h2>
         <p class="lede fs-lede">
-          For a longer check-in, an agent can suggest full screen. It never opens
-          by itself: you press Begin, other prompts wait their turn, and Escape
-          takes the open question back to the small panel.
-        </p>
-        <p class="fs-status">
-          {FULL_SCREEN_RELEASED
-            ? "This is the app's own screen, running in your browser."
-            : `Coming in the next release, not in v${VERSION} yet. This is the app's own screen, running in your browser.`}
+          For a longer check-in, an agent can suggest full screen. It opens only
+          when you press Begin, and Escape takes you back to the small panel.
+          {!HAS_FULL_SCREEN && <span class="tag">Coming, not in v{VERSION}</span>}
         </p>
 
         <div class="fs-stage">
@@ -343,106 +329,104 @@ const panels = [
           <p id="fs-result-note"></p>
           <pre><code id="fs-result-json"></code></pre>
         </div>
-        <p class="code-note fs-note">
-          Your answers stay in this browser tab. Agents ask for full screen with
-          <code>surface: "full_screen"</code> on <code>ask_sequence</code>.
-        </p>
+        <p class="code-note fs-note">This is the app's own screen. Your answers stay in this browser tab.</p>
       </div>
     </section>
     <dialog class="fs-dialog" id="fs-dialog" aria-label="Full-screen interview demo"></dialog>
 
-    <!-- 3b · EMA — voice / sound-out -->
-    <section class="panel" id="voice" data-flow="ema" aria-label="Voice and sound-out">
+    <!-- REMINDER — every other feature, one or two sentences each -->
+    <section class="panel" id="features" data-flow="reminder" aria-label="Everything else it does">
       <div class="panel-body reveal">
-        <h2>It can speak, too</h2>
-        <p class="lede">When you're not looking at the screen, cenno reads the prompt aloud — then waits, the same as always.</p>
-        <ul class="voice-points" data-stagger>
+        <h2>Calm by default, yours to change</h2>
+        <ul class="features">
           <li>
-            <h3>On-device, private</h3>
-            <p>A neural voice (Supertonic) runs fully local — nothing is sent anywhere. Or use the fast built-in macOS voice. Ten voices to choose from.</p>
+            <h3>Leaves your keyboard alone</h3>
+            <p>The panel floats above your work and never takes focus. Drag it where you want it, and it stays there.</p>
           </li>
           <li>
-            <h3>Only when it matters</h3>
-            <p>You set the bar: speak only high-urgency asks, or everything. The agent marks each prompt's <code>urgency</code>; a short <code>say</code> line is read instead of the full text.</p>
+            <h3>Knows when to wait</h3>
+            <p>Pause it from the menu bar, for 15 minutes or until tomorrow. While another app is full screen, questions stay out of sight.</p>
           </li>
           <li>
-            <h3>Your output, your voice</h3>
-            <p>Pick the voice and the audio output device. <strong>Off by default</strong> — a single switch in cenno's settings turns it on (and off again) whenever you want an ear on your agents.</p>
+            <h3>Keeps what you typed</h3>
+            <p>A question stays open while you write. If you hide it, a shortcut brings it back with your text.</p>
+          </li>
+          <li>
+            <h3>Shows who's asking</h3>
+            <p>Each agent has its own name and color, and Claude Code and Codex have their logos.{" "}
+              {HAS_SOURCE_LINK
+                ? "A link opens the conversation the question came from."
+                : "A link back to the conversation is coming."}</p>
+          </li>
+          <li>
+            <h3>Reads questions aloud</h3>
+            <p>Off by default. Choose the Mac's voice or one of ten that run on your Mac, for urgent questions or all of them.</p>
+            <div class="voice-row">
+              {VOICE_SAMPLES.map((v) => (
+                <button class="voice-chip" type="button" data-audio={v.file} aria-label={`Play sample: ${v.label}`}>
+                  <span class="voice-play" aria-hidden="true">▶</span>
+                  <span class="voice-label">{v.label}</span>
+                </button>
+              ))}
+            </div>
+          </li>
+          <li>
+            <h3>Takes dictation</h3>
+            <p>Speak instead of typing. Your Mac does the transcribing. Needs macOS&nbsp;26.</p>
+          </li>
+          <li>
+            <h3>Keeps keys from the agent</h3>
+            <p>Paste an API key, and the agent sees only a masked hint. The key is encrypted on your Mac with <a href="https://github.com/getsops/sops">sops</a>, which you install once.</p>
+          </li>
+          <li>
+            <h3>Reads the screen if you allow it</h3>
+            <p>An agent can ask for the text in the app in front. No pictures, no recording, and one switch turns it off.</p>
+          </li>
+          <li>
+            <h3>Remembers your answers</h3>
+            <p>They're saved in a database on your Mac, and <code>cenno export</code> turns them into JSON or CSV. The agent that asked gets your answer too, and may pass it to its AI provider.</p>
+          </li>
+          <li>
+            <h3>Adds context to answers {!HAS_CONTEXT && <span class="tag">Coming</span>}</h3>
+            <p>Save the time since your last break, the app in front and whether you're on battery. Off by default, and never sent to the agent.</p>
+          </li>
+          <li>
+            <h3>Stays offline</h3>
+            <p>The app connects only when you ask it to: to look for an update{ICLOUD_RELEASED ? ", download a voice, or reach your other devices through iCloud" : " or download a voice"}.</p>
+          </li>
+          <li>
+            <h3>Looks the way you like</h3>
+            <p>Set agent colors in Settings. Two small files change the size, position and theme, or <a href={`${GITHUB}/blob/main/docs/CONFIG.md`}>add your own controls</a>.</p>
           </li>
         </ul>
 
-        <figure class="voices">
-          <figcaption>Hear the on-device neural voice — male and female:</figcaption>
-          <div class="voice-grid" data-stagger>
-            {VOICE_SAMPLES.map((v) => (
-              <button class="voice-chip" type="button" data-audio={v.file} aria-label={`Play ${v.label} sample`}>
-                <span class="voice-play" aria-hidden="true">▶</span>
-                <span class="voice-label">{v.label}</span>
-              </button>
-            ))}
-          </div>
-          <p class="voice-note">Same line, ten styles in the app (F1–F5, M1–M5). Generated fully on your Mac — no cloud, no API key.</p>
-        </figure>
-      </div>
-    </section>
-
-    <!-- MOOD — iPhone & Apple Watch companion (TestFlight beta) -->
-    <section class="panel" id="companion" data-flow="mood" aria-label="iPhone and Apple Watch">
-      <div class="panel-body companion-body reveal">
-        <div class="companion-copy">
-          <h2>Answer away from your Mac</h2>
-          <p class="lede">
-            With the companion app, cenno hands the question to your iPhone or
-            Apple Watch when you step away. The agent asks once; you answer
-            wherever you are, and the result flows back the same way.
-          </p>
-          <ul class="companion-points">
-            <li>
-              <h3>Through your own iCloud</h3>
-              <p>Prompts travel through <em>your</em> private iCloud (CloudKit). The developer never sees them.</p>
-            </li>
-            <li>
-              <h3>You choose what goes where</h3>
-              <p>Per device: <strong>off</strong>, <strong>fallback</strong> (only if you don't answer on the Mac in time) or <strong>mirror</strong> (live). iPhone falls back by default; the Watch stays off until you turn it on.</p>
-            </li>
-            <li>
-              <h3>A second screen on your desk</h3>
-              <p>Park an old iPhone by the keyboard: it shows a quiet clock until an agent needs you, then lights up with the question.</p>
-            </li>
-          </ul>
-          <div class="beta" id="beta">
+        <div class="companion" id="companion">
+          <img src="/secondscreen-scale.png" alt="An iPhone showing the question “How focused were you this hour?” with answers from 1 to 7" width="1100" height="688" loading="lazy" />
+          <div>
+            <h3>Answers from your iPhone, iPad or Watch <span class="tag">Beta</span></h3>
             <p>
-              <strong>In beta on TestFlight.</strong> {ICLOUD_RELEASED
-                ? "Email me and I'll send you an invite."
-                : `The Mac download (v${VERSION}) can't send prompts to other devices yet: its iCloud link is switched off. Email me if you'd like to join the beta.`}
+              When you step away, a question can move to your other devices through
+              your own private iCloud. You choose which ones, and an old iPhone can
+              be a second screen on your desk.
             </p>
-            <div class="cta-row">
-              <a class="btn btn-solid" href={`mailto:${EMAIL}?subject=cenno%20companion%20beta&body=Hi%20Gleb%20%E2%80%94%20I%27d%20like%20to%20try%20the%20cenno%20iPhone%20%26%20Watch%20beta.`}>Email to join</a>
-              {TESTFLIGHT ? (
-                <a class="btn btn-ghost" href={TESTFLIGHT}>Open in TestFlight</a>
-              ) : (
-                <a class="btn btn-ghost" href="https://apps.apple.com/app/testflight/id899247664">Get TestFlight</a>
-              )}
-            </div>
+            <p>
+              {ICLOUD_RELEASED
+                ? "Turn it on in the Mac app's settings and keep the phone app open, because it doesn't alert you yet."
+                : `The Mac download (v${VERSION}) can't send questions to other devices yet.`}{" "}
+              <a href={`mailto:${EMAIL}?subject=cenno%20companion%20beta&body=Hi%20Gleb%2C%20I%27d%20like%20to%20try%20the%20cenno%20iPhone%20and%20Watch%20beta.`}>Email me to join the beta</a>
+            </p>
           </div>
         </div>
-
-        <figure class="companion-shots" data-stagger>
-          <img class="companion-shot companion-shot--lead" src="/secondscreen-scale.png" alt="iPhone in second-screen mode showing a 1-to-7 focus scale question" width="1100" height="688" loading="lazy" />
-          <img class="companion-shot" src="/secondscreen-choice.png" alt="iPhone in second-screen mode showing an attention check-in with four choice chips" width="1100" height="688" loading="lazy" />
-          <img class="companion-shot" src="/secondscreen-voice.png" alt="iPhone in second-screen mode showing a type-or-speak prompt with the ambient sound level" width="1100" height="688" loading="lazy" />
-          <figcaption>Real captures from an iPhone in second-screen mode: one check-in, three questions.</figcaption>
-        </figure>
       </div>
     </section>
 
-    <!-- 4 · QUESTION — quickstart -->
-    <section class="panel" id="wire" data-flow="question" aria-label="Quickstart">
+    <!-- QUESTION — setup, for people and for their agents -->
+    <section class="panel" id="start" data-flow="question" aria-label="Set it up">
       <div class="panel-body reveal">
-        <h2>Wire it into a project?</h2>
+        <h2>Set it up in a minute</h2>
         <div class="code-pair">
           <div class="code-block">
-            <p class="code-label"><code>.mcp.json</code> — takes about a minute</p>
+            <p class="code-label">Install cenno, then add it to your project's <code>.mcp.json</code></p>
             <pre><code>{`{
   "mcpServers": {
     "cenno": {
@@ -453,217 +437,74 @@ const panels = [
 }`}</code></pre>
           </div>
           <div class="code-block">
-            <p class="code-label">or straight from the shell</p>
+            <p class="code-label">Or ask from any script. The answer prints as JSON</p>
             <pre><code>{`/Applications/cenno.app/Contents/MacOS/cenno \\
   ask "Ship it?" --timeout 30`}</code></pre>
-            <p class="code-note">A panel appears; your answer prints as JSON. cenno auto-launches if it isn't running.</p>
+            <p class="code-note">
+              Any agent that speaks MCP can ask. The <a href={SKILL_URL}>cenno skill</a> teaches it to ask well.
+            </p>
           </div>
         </div>
-        <p class="code-note">
-          There's also a ready-made <a href={`${GITHUB}/tree/main/skills/cenno`}>agent skill</a>
-          that teaches your agent to ask well — input kinds, etiquette, graceful timeouts.
-        </p>
-      </div>
-    </section>
 
-    <!-- 5 · EMA — getting started for agents -->
-    <section class="panel" id="agents" data-flow="ema" aria-label="Getting started for agents">
-      <div class="panel-body reveal">
-        <h2>Three prompts<br />Drop one in</h2>
-        <p class="lede agent-lede">
-          cenno speaks MCP — any agent that knows the
-          <a href={SKILL_URL}>cenno skill</a> can ask you questions through it.
-          Copy a prompt below and hand it to Claude Code, Claude Desktop, or any MCP-capable agent.
-        </p>
-        <div class="recipes">
-          <div class="recipe">
-            <div class="recipe-header">
-              <div class="recipe-meta">
-                <h3 class="recipe-label">UX &amp; product discovery</h3>
-                <p class="recipe-desc">Six questions on priorities, audience, direction, and trade-offs. Useful before a work session or a planning call.</p>
-              </div>
-              <button class="btn btn-ghost copy recipe-copy" data-copy={PROMPT_UX} type="button">
+        <h3 class="start-h">Or give your agent a check-in to run</h3>
+        <ul class="recipes">
+          {RECIPES.map((r) => (
+            <li>
+              <details>
+                <summary><strong>{r.label}</strong> <span>{r.desc}</span></summary>
+                <pre><code>{r.prompt}</code></pre>
+              </details>
+              <button class="btn btn-ghost copy" data-copy={r.prompt} type="button" aria-label={`Copy the prompt: ${r.label}`}>
                 <span class="copy-hint" role="status">copy</span>
               </button>
-            </div>
-            <pre><code>{PROMPT_UX}</code></pre>
-          </div>
-          <div class="recipe">
-            <div class="recipe-header">
-              <div class="recipe-meta">
-                <h3 class="recipe-label">Wellbeing check-in</h3>
-                <p class="recipe-desc">Mood, sleep, body, and mind — five questions that surface how you actually are, not just how you say you are.</p>
-              </div>
-              <button class="btn btn-ghost copy recipe-copy" data-copy={PROMPT_WELLBEING} type="button">
-                <span class="copy-hint" role="status">copy</span>
-              </button>
-            </div>
-            <pre><code>{PROMPT_WELLBEING}</code></pre>
-          </div>
-          <div class="recipe">
-            <div class="recipe-header">
-              <div class="recipe-meta">
-                <h3 class="recipe-label">Goals alignment</h3>
-                <p class="recipe-desc">Five questions to reconnect with what matters — before drift becomes a pattern.</p>
-              </div>
-              <button class="btn btn-ghost copy recipe-copy" data-copy={PROMPT_GOALS} type="button">
-                <span class="copy-hint" role="status">copy</span>
-              </button>
-            </div>
-            <pre><code>{PROMPT_GOALS}</code></pre>
-          </div>
-        </div>
-        <p class="code-note agents-skill-note">
-          Each prompt includes the install step — hand it to a fresh agent and it runs end to end.
-          The <a href={SKILL_URL}>cenno skill</a> in the repo teaches agents all input kinds, etiquette, and timeout handling.
-        </p>
-      </div>
-    </section>
-
-    <!-- 6 · REMINDER — data & respect -->
-    <section class="panel" id="data" data-flow="reminder" aria-label="Privacy and policy">
-      <div class="panel-body reveal">
-        <h2>Whose data?<br />Yours, all of it</h2>
-        <ul class="claims claims--five">
-          <li>
-            <h3>Local by design</h3>
-            <p>Every exchange lands in a local SQLite file with user-only permissions. The Mac app goes online only when you ask: an update check, or the one-time voice download.</p>
-          </li>
-          <li>
-            <h3>Queryable history</h3>
-            <p><code>cenno export</code> dumps your whole answer history as JSON or CSV. Your answers become your own dataset.</p>
-          </li>
-          <li>
-            <h3>Respectful by policy</h3>
-            <p>Pause prompts from the tray — 15 minutes to “until tomorrow”. While another app is full screen, panels stay quiet and wait. Agents just see a normal timeout.</p>
-          </li>
-          <li>
-            <h3>Hand over a key, not the key</h3>
-            <p>When an agent needs a credential, it asks for one with a masked field — no dictation, hold the eye to look. It is encrypted with <a href="https://github.com/getsops/sops">sops</a> and an age key (you install sops once), one file per secret, and the agent gets back only a masked hint. You spend it yourself: <code>cenno secret run openai -- python deploy.py</code>.</p>
-          </li>
-          <li>
-            <h3>Screen context, on request</h3>
-            <p>An agent can ask what's in the app you're using. cenno reads text through Accessibility only — no pixels, no recording, nothing stored — and the tray has an off switch.</p>
-          </li>
+            </li>
+          ))}
         </ul>
-      </div>
-    </section>
 
-    <!-- 7 · PAPER — for developers -->
-    <section class="panel" id="dev" data-flow="paper" aria-label="For developers">
-      <div class="panel-body reveal">
-        <h2>Developer?</h2>
-        <ul class="claims dev-claims">
-          <li>
-            <h3>Ship your own control</h3>
-            <p>
-              The prompt UI is an <a href="https://a2ui.org">A2UI</a> catalog
-              (<code>cenno:catalog/v1</code>): write a plain React view, register a
-              thin adapter, and agents can render it. Raw A2UI payloads are
-              validated at the Rust boundary, so a new control normally needs no
-              Rust changes. <a href={`${GITHUB}/blob/main/docs/design/CONTROLS.md`}>The
-              catalog guide</a> has the inventory and the recipe.
-            </p>
-          </li>
-          <li>
-            <h3>Drive it from the CLI</h3>
-            <p>
-              <code>cenno ask "Ship it?" --timeout 30</code> from any script —
-              exit codes for answered / timed out, JSON on stdout, and
-              <code>cenno export --format csv</code> for the whole answer history.
-            </p>
-          </li>
-          <li>
-            <h3>Or speak MCP</h3>
-            <p>
-              <code>ask_user</code> covers text, voice, choice, scale, confirm, and
-              secrets, can play an audio clip above the question, and takes full
-              A2UI layouts when a simple form isn't enough.
-              <code>ask_sequence</code> runs several questions in one panel,
-              <code>get_screen_context</code> reads the focused app, and
-              <code>dismiss_pending</code> withdraws a question.
-              <a href={`${GITHUB}#the-ask_user-tool`}>The contract is in the README.</a>
-            </p>
-          </li>
-        </ul>
-        <p class="code-note dev-cta">
-          Something missing or broken?
-          <a href={`${GITHUB}/issues/new`}>Create an issue</a> — and see
-          <a href={`${GITHUB}/blob/main/CONTRIBUTING.md`}>CONTRIBUTING</a> before
-          your first PR.
+        <h3 class="start-h">What agents can call</h3>
+        <dl class="tools">
+          {TOOLS.map((t) => (
+            <div><dt><code>{t.name}</code></dt><dd>{t.desc}</dd></div>
+          ))}
+        </dl>
+        <p class="code-note dev-note">
+          <a href={`${GITHUB}#the-ask_user-tool`}>Full reference</a> ·{" "}
+          <a href={`${GITHUB}/blob/main/skills/cenno/references/a2ui-widgets.md`}>Control payloads</a> ·{" "}
+          <a href={`${GITHUB}/blob/main/docs/design/CONTROLS.md`}>Build your own control</a>
         </p>
       </div>
     </section>
 
-    <!-- 7b · QUESTION — the deck -->
-    <section class="panel" id="deck" data-flow="question" aria-label="Presentation">
-      <div class="panel-body reveal">
-        <h2>The two-minute version</h2>
-        <p class="lede">A slide walk-through of cenno — what it is, the input kinds, sound-out, and the iPhone &amp; Watch companion. Built with reveal.js.</p>
-
-        <a class="slide slide--feature slide--coral" href="/deck.html" aria-label="Open the cenno presentation">
-          <span class="slide-h">agents ask<br />you answer</span>
-          <span class="slide-sub">A polite way for AI agents to reach a human — without stealing your focus.</span>
-        </a>
-
-        <div class="slide-strip" data-stagger>
-          <a class="slide slide--ink" href="/deck.html#/3">
-            <span class="slide-h">One panel,<br />any question</span>
-            <span class="slide-sub">choice · scale · confirm · text · voice</span>
-          </a>
-          <a class="slide slide--teal" href="/deck.html#/4">
-            <span class="slide-h">It speaks, too</span>
-            <span class="slide-sub">On-device neural voice · off by default</span>
-          </a>
-          <a class="slide slide--paper" href="/deck.html#/5">
-            <span class="slide-h">Phone &amp; Watch</span>
-            <span class="slide-sub">iPhone &amp; Apple Watch · in testing</span>
-          </a>
-        </div>
-
-        <div class="cta-row">
-          <a class="btn btn-solid" href="/deck.html">Open the full presentation →</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- 8 · AMBIENT — the confirm panel -->
+    <!-- AMBIENT — the confirm panel -->
     <section class="panel" id="ship" data-flow="ambient" aria-label="Download and links">
       <div class="panel-body ship-body reveal">
         <h2 class="ship-q">Ship it?</h2>
         <div class="cta-row">
           <a class="btn btn-solid" href={DMG}>Download for macOS</a>
-          <a class="btn btn-ghost" href={`${GITHUB}/releases`}>All releases</a>
           <a class="btn btn-ghost" href={GITHUB}>View on GitHub</a>
         </div>
-        <p class="fine">
-          <code>{BREW}</code> · latest v{VERSION} ·{" "}
-          <a href={`${GITHUB}/releases/latest`}>release notes</a>
-        </p>
+        <p class="fine">Free and open source · v{VERSION}</p>
 
         <footer class="footer">
           <div class="builtby">
             <p>
               Built by <a href="https://glebkalinin.com">Gleb Kalinin</a>
-              (<a href="https://www.linkedin.com/in/glebkalinin/">LinkedIn</a>) —
-              the first version designed, built, and reviewed with AI agents in two days.
-              The full spec&nbsp;→&nbsp;plan&nbsp;→&nbsp;review trail
-              <a href={`${GITHUB}/tree/main/docs/superpowers`}>ships in the repo</a>.
+              (<a href="https://www.linkedin.com/in/glebkalinin/">LinkedIn</a>)
             </p>
             <p class="etym">
-              <em>Fare un cenno</em> — Italian: to give a small sign. Agents make a
-              small sign; you answer with one.
+              <em>Fare un cenno</em> is Italian for giving a small sign. Agents make
+              one, and you answer with one.
             </p>
           </div>
           <p class="footer-meta">
+            <a href="/deck.html">Presentation</a> ·
+            <a href={`${GITHUB}/releases`}>Releases</a> ·
+            <a href={`${GITHUB}/issues/new`}>Report an issue</a> ·
+            <a href={`${GITHUB}/blob/main/CONTRIBUTING.md`}>Contributing</a> ·
+            <a href={`${GITHUB}/blob/main/SECURITY.md`}>Security</a> ·
             <a href={`${GITHUB}/blob/main/LICENSE`}>Apache-2.0</a> ·
             <a href="/privacy">Privacy</a> ·
-            <a href="/impressum">Impressum</a> ·
-            <a href={`${GITHUB}/blob/main/SECURITY.md`}>Security</a> ·
-            <a href={`${GITHUB}/blob/main/CONTRIBUTING.md`}>Contributing</a> ·
-            <a href={`${GITHUB}/issues/new`}>Create an issue</a> ·
-            <a href={`${GITHUB}/releases`}>All releases</a> ·
-            <a href={GITHUB}>GitHub</a>
+            <a href="/impressum">Impressum</a>
           </p>
         </footer>
       </div>
@@ -811,14 +652,14 @@ const panels = [
             c.classList.remove("demo-chip-solid", "demo-chip-picked");
           });
           el.classList.add("demo-chip-picked");
-          const via = auto ? "timeout-demo" : "choice";
+          const via = "choice";
           const elapsed = ((performance.now() - sceneStart) / 1000).toFixed(1);
           termLine(`⏺ {"answer":"${value.toLowerCase()}","via":"${via}","elapsed_s":${elapsed}}`);
           window.setTimeout(() => {
             scene++;
             if (scene >= SCENES.length) {
               scene = 0;
-              termLine("✓ 4 answers recorded — preferences.md updated", true);
+              termLine("✓ 4 answers recorded, preferences.md updated", true);
               window.setTimeout(render, 2600);
             } else {
               render();
@@ -963,7 +804,7 @@ const panels = [
               const label = chip.querySelector(".voice-label");
               const was = label?.textContent ?? "";
               chip.classList.add("is-error");
-              if (label) label.textContent = "Couldn't play — try again";
+              if (label) label.textContent = "Couldn't play. Try again";
               setTimeout(() => {
                 chip.classList.remove("is-error");
                 if (label) label.textContent = was;
@@ -1026,7 +867,6 @@ const panels = [
       .panel[data-flow="ema"]      { --cenno-color-text-dim: rgb(255 255 255 / 92%); }
       .panel[data-flow="mood"]     { --cenno-color-text-dim: #fff; }
       .widgets-lede { max-width: 44ch; }
-      .widgets-note { margin-top: var(--cenno-space-5); }
       .panel-body { max-width: 62rem; width: 100%; margin-inline: auto; }
 
       /* ——— type: hierarchy from size and weight only ———————— */
@@ -1152,7 +992,6 @@ const panels = [
         cursor: pointer;
         transition: border-color 0.2s, background-color 0.2s, color 0.2s;
       }
-      .demo-scale .demo-chip { min-width: 44px; padding-inline: 0; }
       .demo-chip:hover { border-color: currentColor; }
       .demo-chip-solid, .demo-chip-picked {
         background: var(--cenno-color-text-default);
@@ -1209,34 +1048,40 @@ const panels = [
 
       figcaption { margin-top: var(--cenno-space-2); color: rgb(20 23 26 / 75%); }
 
-      /* ——— voice / sound-out points ———————————————————————— */
-      .voice-points {
+      /* ——— features ———————————————————————————————————————— */
+      .features {
         list-style: none; padding: 0;
-        margin-top: var(--cenno-space-4);
-        display: grid; gap: var(--cenno-space-4);
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        display: grid; gap: var(--cenno-space-4) var(--cenno-space-4);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
       }
-      .voice-points li {
+      .features h3, .companion h3 { font-size: 19px; margin-bottom: 4px; }
+      .features p, .companion p { font-size: 16px; line-height: 1.45; color: var(--cenno-color-text-dim); max-width: 40ch; }
+      .features code { font-size: 14px; color: var(--cenno-color-text-default); }
+      .tag {
+        display: inline-block; vertical-align: 0.12em;
+        padding: 1px 9px; border: 1px solid rgb(255 255 255 / 60%);
+        border-radius: var(--cenno-radius-pill);
+        font-size: 13px; line-height: 1.5; font-weight: var(--cenno-font-weight-body); white-space: nowrap;
+      }
+      .companion {
+        display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+        gap: var(--cenno-space-4); align-items: center;
+        margin-top: var(--cenno-space-5); padding-top: var(--cenno-space-4);
         border-top: 1px solid var(--cenno-color-line);
-        padding-top: var(--cenno-space-2);
       }
-      .voice-points h3 { margin-bottom: var(--cenno-space-1); }
-      .voice-points p { color: var(--cenno-color-text-dim); max-width: 36ch; }
-      .voice-points code { font-size: 15px; color: var(--cenno-color-text-default); }
+      .companion img { display: block; width: 100%; height: auto; border-radius: 12px; }
+      .companion p { max-width: 60ch; }
+      .companion p + p { margin-top: var(--cenno-space-1); }
+      @media (max-width: 640px) { .companion { grid-template-columns: minmax(0, 1fr); } }
 
       /* ——— voice samples ——————————————————————————————————— */
-      .voices { margin: var(--cenno-space-4) 0 0; }
-      .voices figcaption { color: var(--cenno-color-text-dim); margin-bottom: var(--cenno-space-2); }
-      .voice-grid {
-        display: grid; gap: var(--cenno-space-2);
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-      }
+      .voice-row { display: flex; flex-wrap: wrap; gap: var(--cenno-space-1); margin-top: var(--cenno-space-2); }
       .voice-chip {
-        display: flex; align-items: center; gap: var(--cenno-space-2);
-        padding: var(--cenno-space-2) var(--cenno-space-3);
-        border: 1px solid var(--cenno-color-line);
-        border-radius: var(--cenno-radius-control);
-        background: rgb(255 255 255 / 6%); color: inherit;
+        display: flex; align-items: center; gap: var(--cenno-space-1);
+        min-height: 44px; padding: 0 var(--cenno-space-2) 0 var(--cenno-space-1);
+        border: 1px solid rgb(255 255 255 / 60%);
+        border-radius: var(--cenno-radius-pill);
+        background: none; color: inherit;
         font: inherit; cursor: pointer; text-align: left;
         transition: background 0.15s ease, border-color 0.15s ease;
       }
@@ -1253,50 +1098,6 @@ const panels = [
       .voice-chip.is-playing .voice-play::before { content: "❚❚"; font-size: 10px; }
       .voice-chip.is-error .voice-play { background: #d66; }
       .voice-label { font-size: 15px; }
-      .voice-note { margin-top: var(--cenno-space-2); color: var(--cenno-color-text-dim); max-width: 44ch; }
-
-      /* ——— companion: copy beside the real captures ———————— */
-      .companion-body {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-        gap: clamp(var(--cenno-space-4), 5vw, calc(var(--cenno-space-5) * 1.25));
-        align-items: center;
-        max-width: 72rem;
-      }
-      .companion-copy h2 { margin-top: 0; }
-      .companion-points {
-        list-style: none; padding: 0;
-        margin-top: var(--cenno-space-4);
-        display: grid; gap: var(--cenno-space-2);
-      }
-      .companion-points li {
-        border-top: 1px solid var(--cenno-color-line);
-        padding-top: var(--cenno-space-2);
-      }
-      .companion-points h3 { font-size: 19px; margin-bottom: 4px; }
-      .companion-points p { color: var(--cenno-color-text-dim); max-width: 44ch; font-size: 16px; }
-      .beta { margin-top: var(--cenno-space-4); }
-      .beta .cta-row { margin-top: var(--cenno-space-2); }
-      .companion-shots {
-        margin: 0;
-        display: grid; gap: var(--cenno-space-2);
-        grid-template-columns: 1fr 1fr;
-      }
-      .companion-shot {
-        width: 100%; height: auto; display: block;
-        border-radius: 14px;
-        box-shadow: 0 18px 44px -12px rgb(20 23 26 / 45%);
-      }
-      .companion-shot--lead { grid-column: 1 / -1; }
-      .companion-shots figcaption {
-        grid-column: 1 / -1;
-        margin-top: 0;
-        color: var(--cenno-color-text-dim);
-      }
-      @media (max-width: 960px) {
-        .companion-body { grid-template-columns: minmax(0, 1fr); }
-      }
-
       /* ——— the film ——————————————————————————————————————— */
       .film-lede { max-width: 48ch; }
       .film {
@@ -1313,10 +1114,11 @@ const panels = [
 
       /* ——— full-screen interviews ————————————————————————— */
       .fs-lede { max-width: 48ch; }
-      .fs-status { margin-top: var(--cenno-space-2); color: var(--cenno-color-text-dim); max-width: 60ch; }
       .fs-stage { display: flex; align-items: flex-end; margin-top: var(--cenno-space-4); }
       .fs-stage img {
         display: block; flex: 0 1 auto; min-width: 0; height: auto;
+        /* Only the board: crops the 46px strips above and below it. */
+        aspect-ratio: 1280 / 628; object-fit: cover;
         /* capped by height, so Begin is on screen together with the heading */
         width: min(100% - 220px, max(520px, 52vh * 16 / 9));
         border-radius: 18px;
@@ -1381,41 +1183,6 @@ const panels = [
         .fs-offer { margin: var(--cenno-space-2) 0 0; }
       }
 
-      /* ——— presentation preview (slide cards) ——————————————— */
-      .slide {
-        display: flex; flex-direction: column; justify-content: flex-end;
-        text-decoration: none; border-radius: 18px;
-        padding: clamp(20px, 3vw, 32px);
-        min-height: 180px; position: relative; overflow: hidden;
-        border: 1px solid rgb(0 0 0 / 8%);
-        transition: transform 0.18s ease, box-shadow 0.18s ease;
-      }
-      .slide:hover { transform: translateY(-3px); box-shadow: 0 16px 40px rgb(0 0 0 / 22%); }
-      .slide-h {
-        font-family: Georgia, "Times New Roman", serif;
-        font-weight: 700; line-height: 1.05; letter-spacing: -0.01em;
-        font-size: clamp(26px, 3.4vw, 40px); margin: 0.5em 0 0.3em;
-      }
-      .slide-sub { font-size: 14px; opacity: 0.78; max-width: 32ch; }
-
-      .slide--feature {
-        margin: var(--cenno-space-4) 0 var(--cenno-space-3);
-        min-height: clamp(280px, 34vw, 420px);
-        box-shadow: 0 20px 56px rgb(0 0 0 / 26%);
-      }
-      .slide--feature .slide-h { font-size: clamp(40px, 6vw, 76px); }
-      .slide--feature .slide-sub { font-size: 16px; max-width: 44ch; }
-
-      .slide-strip {
-        display: grid; gap: var(--cenno-space-3);
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-      }
-
-      .slide--coral { background: var(--cenno-color-flow-mood); color: #fff; }
-      .slide--ink   { background: #14171a; color: #f3efea; }
-      .slide--teal  { background: linear-gradient(155deg, #129e8c, #0e7c6b); color: #fff; }
-      .slide--paper { background: #faf8f5; color: #14171a; border-color: rgb(0 0 0 / 12%); }
-
       /* ——— code blocks ————————————————————————————————————— */
       .code-pair {
         display: grid; gap: var(--cenno-space-3);
@@ -1432,68 +1199,31 @@ const panels = [
       }
       .code-label { margin-bottom: var(--cenno-space-1); color: var(--cenno-color-text-dim); }
       .code-note { margin-top: var(--cenno-space-2); color: var(--cenno-color-text-dim); max-width: 40ch; }
-      .panel a:not(.btn):not(.slide) { color: inherit; }
+      .panel a:not(.btn) { color: inherit; }
       .panel a.btn-solid { color: var(--cenno-color-flow-ambient); }
 
-      /* ——— claims —————————————————————————————————————————— */
-      .claims {
-        list-style: none; padding: 0;
-        display: grid; gap: var(--cenno-space-4);
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-      }
-      .claims p { color: var(--cenno-color-text-dim); max-width: 36ch; }
-      .claims code { color: var(--cenno-color-text-default); font-size: 15px; }
-      .claims--four { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
-      /* Five claims: the secret field joined the privacy row. Slightly narrower
-         columns so the row still reads as one band rather than an orphan. */
-      .claims--five { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-
-      /* dev section sits on paper: ink text, not white */
-      .panel[data-flow="paper"] .claims p { color: rgb(20 23 26 / 75%); }
-      .panel[data-flow="paper"] .claims code { color: var(--cenno-color-flow-ambient); }
-      .panel[data-flow="paper"] .code-note { color: rgb(20 23 26 / 75%); }
-      .dev-cta { margin-top: var(--cenno-space-4); }
-
-      /* ——— agent recipes ——————————————————————————————————— */
-      .agent-lede { margin-bottom: var(--cenno-space-4); }
-      .recipes {
-        display: flex; flex-direction: column; gap: var(--cenno-space-4);
-        margin-bottom: var(--cenno-space-3);
-      }
-      .recipe {
+      /* ——— setup ——————————————————————————————————————————— */
+      .start-h { margin: var(--cenno-space-5) 0 var(--cenno-space-2); }
+      .recipes { list-style: none; padding: 0; }
+      .recipes li {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cenno-space-2);
+        align-items: start; padding: var(--cenno-space-1) 0;
         border-top: 1px solid var(--cenno-color-line);
-        padding-top: var(--cenno-space-3);
-        display: flex; flex-direction: column; gap: var(--cenno-space-2);
       }
-      .recipe-header {
-        display: flex; align-items: flex-start;
-        justify-content: space-between; gap: var(--cenno-space-3);
-      }
-      .recipe-meta { display: flex; flex-direction: column; gap: var(--cenno-space-1); }
-      .recipe-label { margin: 0; }
-      .recipe-desc {
-        font-size: var(--cenno-type-body);
-        color: var(--cenno-color-text-dim);
-        max-width: 52ch;
-      }
-      .recipe pre {
+      .recipes summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+      .recipes summary span { color: var(--cenno-color-text-dim); }
+      .recipes pre {
+        margin-bottom: var(--cenno-space-2);
         background: rgb(20 23 26 / 25%);
         border-radius: var(--cenno-radius-control);
         padding: var(--cenno-space-3);
-        overflow-x: auto;
-        font-size: 13px;
-        line-height: 1.7;
-        white-space: pre-wrap;
-        word-break: break-word;
+        font-size: 13px; line-height: 1.7;
+        white-space: pre-wrap; overflow-wrap: anywhere;
       }
-      .recipe-copy {
-        flex-shrink: 0;
-        min-height: 36px;
-        padding: 4px var(--cenno-space-2);
-        font-size: var(--cenno-type-caption);
-        align-self: flex-start;
-      }
-      .agents-skill-note { max-width: 56ch; }
+      .tools { display: grid; gap: var(--cenno-space-2) var(--cenno-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+      .tools dt code { font-size: 15px; }
+      .tools dd { margin: 0; font-size: 16px; color: var(--cenno-color-text-dim); }
+      .dev-note { max-width: none; margin-top: var(--cenno-space-4); }
 
       /* ——— ship / footer ——————————————————————————————————— */
       .ship-body { text-align: center; }
@@ -1599,8 +1329,8 @@ const panels = [
         .mark-arc, .mark-dot, .enter { animation: none; }
         .reveal, [data-stagger] > * { opacity: 1; transform: none; transition: none; }
         .voice-chip.is-playing .voice-play { animation: none; }
-        .btn, .dot, .slide, .voice-chip { transition: none; }
-        .btn:hover, .slide:hover { transform: none; }
+        .btn, .dot, .voice-chip { transition: none; }
+        .btn:hover { transform: none; }
       }
       /* No-JS fallback: never hide content behind a class JS must add. */
       @media (scripting: none) {
