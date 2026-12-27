@@ -59,7 +59,11 @@ cannot carry SF Pro. The strips around the board still use it.
 them: classic (the default), signal, amber, phosphor, rail and paper. Letters
 keep at least 4.5:1 against the board, and the pressed answer's colour on the
 split-flap board stays clearly apart from the other letters; `schemes.test.ts`
-checks both. On flip-dots the pressed answer is a solid block in every scheme.
+checks both. On flip-dots the accent
+colour marks what is the user's own: the words they type, the cursor, the ring
+around the answer in focus, and the pressed answer, which is also a solid block.
+A disc that changes from one colour to the other turns right round and changes
+while its dark face shows. (Real discs carry one colour each.)
 
 ## Sound
 

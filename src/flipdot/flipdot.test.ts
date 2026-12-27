@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Prompt } from "../PromptPanel";
-import { Bitmap, Board } from "./board";
+import { ACCENT, Bitmap, Board } from "./board";
 import { canSet, FONT_SIZES, textWidth, wrap } from "./font";
 import { fitBoard } from "./FlipBoard";
 import { stashHandover, takeHandover } from "./handover";
@@ -93,6 +93,29 @@ describe("line by line", () => {
       expect(s.rowDelay[z.y]).toBeGreaterThan(s.rowDelay[first - 8]);
     }
   });
+
+  it("changes colour while the dark face shows, and ends on the painted one", () => {
+    const board = new Board(1, 1);
+    const pic = (accent: boolean) => {
+      const p = new Bitmap(1, 1);
+      if (accent) p.accented(() => p.set(0, 0));
+      else p.set(0, 0);
+      return p;
+    };
+    board.write(pic(false), 0, "instant");
+    board.write(pic(true), 0, "direct");
+    let was = board.ink[0];
+    let changes = 0;
+    for (let t = 0; board.step(t); t += 1) {
+      if (board.ink[0] !== was) {
+        changes++;
+        expect(Math.abs(board.angle[0] - 2)).toBeLessThan(0.1);
+      }
+      was = board.ink[0];
+    }
+    expect(changes).toBe(1);
+    expect([board.angle[0], board.ink[0]]).toEqual([1, ACCENT]);
+  });
 });
 
 describe("question layout", () => {
@@ -128,10 +151,18 @@ describe("question layout", () => {
     expect(compose(ask())!.caret).toBeUndefined();
   });
 
+  it("colours what is the user's: typed words and the pressed answer", () => {
+    const accent = (s: ReturnType<typeof compose>) => s!.picture.data.reduce((n, v) => n + (v === ACCENT ? 1 : 0), 0);
+    expect(accent(compose(ask()))).toBe(0);
+    expect(accent(compose(ask(), { pressed: "v3" }))).toBeGreaterThan(50);
+    const typing = (draft: string) => compose(ask({ input: { kind: "text" } }), { writing: true, draft });
+    expect(accent(typing("Walk"))).toBeGreaterThan(accent(typing("")));
+  });
+
   it("lights the selected letters", () => {
     const lit = (from: number, to: number) =>
       compose(ask({ input: { kind: "text" } }), { writing: true, draft: "Walk", selection: { from, to } })!
-        .picture.data.reduce((n, v) => n + v, 0);
+        .picture.data.reduce((n, v) => n + (v ? 1 : 0), 0);
     expect(lit(0, 4)).toBeGreaterThan(lit(0, 2));
     expect(lit(0, 2)).toBeGreaterThan(lit(4, 4));
   });

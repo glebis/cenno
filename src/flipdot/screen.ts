@@ -93,15 +93,18 @@ function lineHeight(size: FontSize): number {
 function box(pic: Bitmap, z: Zone, text: string, size: FontSize, state: ScreenState): void {
   const pressed = state.pressed === z.id;
   const { x, y, w, h } = z;
+  const ring = (t: number) => {
+    pic.fill(x + t, y + t, w - 2 * t, 1);
+    pic.fill(x + t, y + h - 1 - t, w - 2 * t, 1);
+    pic.fill(x + t, y + t, 1, h - 2 * t);
+    pic.fill(x + w - 1 - t, y + t, 1, h - 2 * t);
+  };
   if (pressed) {
-    pic.fill(x, y, w, h);
+    pic.accented(() => pic.fill(x, y, w, h));
   } else {
-    for (let t = 0; t < (state.active === z.id ? 2 : 1); t++) {
-      pic.fill(x + t, y + t, w - 2 * t, 1);
-      pic.fill(x + t, y + h - 1 - t, w - 2 * t, 1);
-      pic.fill(x + t, y + t, 1, h - 2 * t);
-      pic.fill(x + w - 1 - t, y + t, 1, h - 2 * t);
-    }
+    ring(0);
+    // Only the inner ring is coloured, so the outer discs need not turn.
+    if (state.active === z.id) pic.accented(() => ring(1));
   }
   // Corners off: discs make a softer box than a hard square one.
   for (const [cx, cy] of [[x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1]]) pic.clear(cx, cy);
@@ -206,22 +209,25 @@ function answers(prompt: Prompt, state: ScreenState, x: number, width: number, r
       caret,
       acrossLines: (index, by) => acrossLines(draft, all, index, by, (text) => textWidth(normalize(text), size)),
       draw: (pic, top) => {
-        lines.forEach((l, i) => {
-          const y = top + i * lineHeight(size);
-          drawText(pic.set, normalize(draft.slice(l.start, l.end)), size, x, y);
-          const from = Math.max(l.start, selection.from);
-          const to = Math.min(l.end, selection.to);
-          if (from >= to) return;
-          // Selected letters stand dark on a lit block.
-          const left = column(l.start, from);
-          pic.fill(x + left - 1, y - 2, column(l.start, to) - left + 1, f.cap + 4);
-          drawText(pic.clear, normalize(draft.slice(from, to)), size, x + left, y);
+        // The user's own words stand in the accent colour, the question doesn't.
+        pic.accented(() => {
+          lines.forEach((l, i) => {
+            const y = top + i * lineHeight(size);
+            drawText(pic.set, normalize(draft.slice(l.start, l.end)), size, x, y);
+            const from = Math.max(l.start, selection.from);
+            const to = Math.min(l.end, selection.to);
+            if (from >= to) return;
+            // Selected letters stand dark on a lit block.
+            const left = column(l.start, from);
+            pic.fill(x + left - 1, y - 2, column(l.start, to) - left + 1, f.cap + 4);
+            drawText(pic.clear, normalize(draft.slice(from, to)), size, x + left, y);
+          });
+          // A solid cursor. A blinking one would keep real discs clattering.
+          if (selection.from === selection.to) {
+            if (inside) pic.fill(caret.x, top + caret.y - 2, 1, caret.h + 4);
+            else pic.fill(caret.x, top + caret.y, 2, caret.h);
+          }
         });
-        // A solid cursor. A blinking one would keep real discs clattering.
-        if (selection.from === selection.to) {
-          if (inside) pic.fill(caret.x, top + caret.y - 2, 1, caret.h + 4);
-          else pic.fill(caret.x, top + caret.y, 2, caret.h);
-        }
         for (let i = 0; i < width; i += 2) pic.set(x + i, top + h - 1);
         return actions.draw(pic, top + h + 4);
       },

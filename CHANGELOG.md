@@ -19,7 +19,8 @@ All notable changes to cenno are documented here. The format follows
   half flaps in Latin, Greek and Cyrillic, with every answer on its own numbered
   row, like a departure board.
 - **Six colour schemes for both boards**, chosen in Settings: classic, signal,
-  amber, phosphor, rail and paper.
+  amber, phosphor, rail and paper. A second colour in each marks what is yours:
+  the chosen answer and, on flip-dot, the words you type.
 - **A plain full screen**, for those who prefer no board: the usual small panel,
   enlarged in proportion.
 - **A board in the small panel**, off by default, and an optional quiet clatter

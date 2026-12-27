@@ -120,7 +120,7 @@ export function FlipBoard({
     playClatter(pulses, now, volume);
     const tick = () => {
       const moving = b.step(performance.now());
-      r.draw(b.angle, b.cols, b.rows, geometry, scheme);
+      r.draw(b.angle, b.ink, b.cols, b.rows, geometry, scheme);
       if (moving) frame.current = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(frame.current);

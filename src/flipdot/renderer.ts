@@ -10,6 +10,7 @@
  * instead of looking printed.
  */
 
+import { ACCENT } from "./board";
 import { linear, SCHEMES, type SchemeName } from "./schemes";
 
 const VERTEX = `#version 300 es
@@ -18,12 +19,13 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D angles;
+uniform sampler2D discs;   // angle in half turns, 1 = accent colour
 uniform vec2 grid;      // columns, rows
 uniform vec2 origin;    // top left of the disc field, device px
 uniform vec2 size;      // canvas, device px
 uniform float pitch;    // device px per disc
 uniform vec3 paint;     // painted face, linear
+uniform vec3 accent;    // its second colour
 uniform vec3 base;      // back of a disc
 uniform vec3 frame;     // moulded carrier
 out vec4 color;
@@ -46,9 +48,9 @@ float outline(vec2 uv){
   return max(d, bite);
 }
 
-float angleOf(vec2 cell){
-  if (any(lessThan(cell, vec2(0.))) || any(greaterThanEqual(cell, grid))) return 0.;
-  return texelFetch(angles, ivec2(cell), 0).r;
+vec2 discAt(vec2 cell){
+  if (any(lessThan(cell, vec2(0.))) || any(greaterThanEqual(cell, grid))) return vec2(0.);
+  return texelFetch(discs, ivec2(cell), 0).rg;
 }
 
 // How much of point q the disc covers, for its shadow.
@@ -83,7 +85,9 @@ void main(){
   c *= 1. - .6 * (1. - smoothstep(.02, .02 + 2. * aa, joint));
 
   if (inside) {
-    float a = angleOf(cell);
+    vec2 state = discAt(cell);
+    float a = state.r;
+    vec3 tint = mix(paint, accent, state.g);
     // Resting discs are never perfectly flat.
     float slack = (hash(cell, 1.) - .5) * .17;
     float th = a * PI + slack;
@@ -121,8 +125,8 @@ void main(){
     vec3 face;
     if (front) {
       float tone = .94 + .1 * hash(cell, 2.);
-      face = paint * tone * (.22 + .94 * diff);
-      face += paint * .05 * pow(spec, 18.);
+      face = tint * tone * (.22 + .94 * diff);
+      face += tint * .05 * pow(spec, 18.);
     } else {
       face = base * (.5 + .82 * diff);
       face += vec3(.030, .031, .033) * pow(spec, 26.);
@@ -160,6 +164,7 @@ export class BoardRenderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
   private readonly at: Record<string, WebGLUniformLocation | null> = {};
+  private packed = new Float32Array(0);
 
   /** Throws when WebGL 2 is unavailable; the caller then shows plain text. */
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -188,11 +193,11 @@ export class BoardRenderer {
     const loc = gl.getAttribLocation(program, "p");
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const name of ["grid", "origin", "size", "pitch", "paint", "base", "frame"]) {
+    for (const name of ["grid", "origin", "size", "pitch", "paint", "accent", "base", "frame"]) {
       this.at[name] = gl.getUniformLocation(program, name);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    // Angles are read with texelFetch; R32F textures cannot be filtered.
+    // Angles are read with texelFetch; RG32F textures cannot be filtered.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -200,20 +205,26 @@ export class BoardRenderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
 
-  draw(angles: Float32Array, cols: number, rows: number, geo: Geometry, scheme: SchemeName): void {
+  draw(angles: Float32Array, inks: Uint8Array, cols: number, rows: number, geo: Geometry, scheme: SchemeName): void {
     const { gl, canvas, at } = this;
     if (canvas.width !== geo.width || canvas.height !== geo.height) {
       canvas.width = geo.width;
       canvas.height = geo.height;
     }
     gl.viewport(0, 0, geo.width, geo.height);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, cols, rows, 0, gl.RED, gl.FLOAT, angles);
+    if (this.packed.length !== 2 * angles.length) this.packed = new Float32Array(2 * angles.length);
+    for (let i = 0; i < angles.length; i++) {
+      this.packed[2 * i] = angles[i];
+      this.packed[2 * i + 1] = inks[i] === ACCENT ? 1 : 0;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, cols, rows, 0, gl.RG, gl.FLOAT, this.packed);
     gl.uniform2f(at.grid, cols, rows);
     gl.uniform2f(at.origin, geo.originX, geo.originY);
     gl.uniform2f(at.size, geo.width, geo.height);
     gl.uniform1f(at.pitch, geo.pitch);
-    const { ink, base, frame } = SCHEMES[scheme];
+    const { ink, accent, base, frame } = SCHEMES[scheme];
     gl.uniform3fv(at.paint, linear(ink));
+    gl.uniform3fv(at.accent, linear(accent));
     gl.uniform3fv(at.base, linear(base));
     gl.uniform3fv(at.frame, linear(frame));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
