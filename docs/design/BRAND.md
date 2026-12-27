@@ -61,7 +61,8 @@ white on `color.flow.ambient`, `color.flow.question` on `color.paper`.
 
 ## The typographic solution
 
-One face. SF Pro through the system stack (`font.family.default`). Hierarchy
+One face (the flip-dot board is the only exception, see [FLIPDOT.md](FLIPDOT.md)).
+SF Pro through the system stack (`font.family.default`). Hierarchy
 comes from size, weight and color — never from a second family.
 
 | Role | Size | Weight | Leading | Tracking | Tokens |

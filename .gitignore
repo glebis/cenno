@@ -48,3 +48,7 @@ scripts/.release-env.local.sh
 
 # impeccable design-hook cache (regenerated)
 .impeccable/hook.cache.json
+
+# Licensed board samples: ship in builds, never in the public repository
+# (docs/design/FLIPDOT.md, Sound)
+src/flipdot/soundData.local.ts

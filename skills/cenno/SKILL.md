@@ -195,6 +195,7 @@ For a few related questions, call `ask_sequence` instead of N `ask_user` calls: 
 ```
 
 - Each question takes the full `ask_user` arguments, including `a2ui`. Top-level `flow` applies to questions without their own.
+- **Longer, reflective interviews can go full screen.** Set `"surface": "full_screen"` and a short `"title"` (at most 60 characters, e.g. `"Evening review"`) for journaling, daily or weekly reviews and self-tracking. The user is asked first and may begin, answer in the small panel, or decline; declining ends the run as a timeout. Leave it out for quick work questions. Omit both fields if the tool schema doesn't list them.
 - **Progress dots auto-fill** (`{step: i+1, total: N}`) for questions that omit `progress`.
 - **Returns** `{"answers": [{"answer": "5", "via": "choice", "elapsed_s": 2.1}, {"answer": "Work", …}, {"answer": "…", …}]}`, ordered like `questions`.
 - **A timeout ends the run.** `answers` is as long as the user got; its last entry is then `{answered: false, prompt_id}`, and later questions are never shown. Don't record a partial run as complete.

@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main panel, settings, and help windows",
-  "windows": ["main", "settings", "help"],
+  "description": "Capability for the main panel, settings, help, and interview windows",
+  "windows": ["main", "settings", "help", "interview"],
   "permissions": [
     "core:default",
     "opener:default",
