@@ -1,0 +1,36 @@
+name: Companion
+
+# Pull requests only compile the iPhone and Watch apps, without any secrets.
+# Uploading to TestFlight happens only when someone starts this by hand from
+# main: Actions > Companion > Run workflow.
+on:
+  pull_request:
+    paths:
+      - companion/**
+      - scripts/companion-ipa.sh
+      - .github/workflows/companion.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile
+        run: scripts/companion-ipa.sh archive
+      - name: Sign and upload to TestFlight
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/companion-ipa.sh upload

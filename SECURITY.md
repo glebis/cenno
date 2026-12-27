@@ -13,7 +13,7 @@ relevant logs with private paths redacted.
 
 cenno is a local-first Tauri 2 menu-bar app. Answer history and captured screen
 context are stored locally. Network-capable features are separately bounded:
-the optional CloudKit companion relay, the explicitly user-initiated update
+the opt-in CloudKit [companion relay](#companion-relay-icloud), the explicitly user-initiated update
 check, and an optional one-time SpeechTranscriber model download. Screen
 capture adds no new cenno network path. The attack surface is the local
 machine, the MCP socket, agent-supplied prompt content, and untrusted screen
@@ -100,6 +100,23 @@ agent's model provider; cenno cannot control the agent's network or retention
 policy. The precise claim is: cenno processes and stores captured context
 locally, and screen capture adds no cenno network path — not that screen
 content can never leave the machine.
+
+### Companion relay (iCloud)
+
+- **Off by default.** Nothing is sent until the user turns on **Send questions
+  to my other devices** in Settings (`routing.enabled`). A build signed without
+  the iCloud entitlement cannot send at all.
+- When on, each `ask_user` prompt is saved to the user's own private CloudKit
+  database (`iCloud.app.cenno`): the question, its choices or layout, and its
+  timing. Agent names, source sessions, spoken summaries and local file paths
+  are not included. The developer has no access to private databases.
+- An answer given on the Mac is never uploaded. An answer given on a companion
+  passes through the record on its way to the Mac.
+- When a prompt is answered or times out its record is blanked, then deleted
+  about a minute later. If cenno quits first, the record is deleted once expired,
+  the next time cenno starts with the relay on or the switch is changed.
+- Anything signed in to the same iCloud account with the companion app can
+  answer a prompt. Secret prompts are never sent.
 
 ### Update channel
 

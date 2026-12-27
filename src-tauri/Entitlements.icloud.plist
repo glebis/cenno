@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Used INSTEAD of Entitlements.plist by scripts/release.sh, and only
+	     together with an embedded Developer ID provisioning profile. Apart from
+	     audio-input, these are RESTRICTED entitlements: without a matching
+	     profile macOS kills the app at launch (exit 137), as it did 0.3.0. Never
+	     point tauri.conf.json at this file. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.application-identifier</key>
+	<string>79SP7TM5PH.app.cenno</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>79SP7TM5PH</string>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.app.cenno</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Production</string>
+</dict>
+</plist>

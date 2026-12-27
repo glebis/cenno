@@ -1,0 +1,19 @@
+/* Only what a browser window needs and the app's Mac window doesn't. */
+
+/* The enlarged panel is laid out 420px wide; phones are narrower. */
+@media (max-width: 440px) {
+  .interview__enlarged { width: 100vw !important; }
+}
+
+/* Room for the title and the way out on a narrow screen. */
+@media (max-width: 640px) {
+  .interview__strip { gap: 12px !important; padding: 0 12px !important; }
+  .interview__strip span { white-space: nowrap; }
+  .interview__hint, .interview__strip .interview__name { display: none; }
+  header.interview__strip { grid-template-columns: minmax(0, 1fr) auto !important; }
+}
+
+/* The mouse-only hints and the key name mean nothing on a touch screen. */
+@media (hover: none) {
+  .interview__hint, .interview__tools kbd { display: none; }
+}

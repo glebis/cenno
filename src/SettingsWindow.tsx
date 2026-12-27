@@ -45,6 +45,9 @@ interface ModelStatus {
   total_bytes: number;
 }
 
+/** Mirror of Rust routing::DeviceMode. */
+type DeviceMode = "off" | "fallback" | "mirror";
+
 /** Mirror of the Rust Config (snake_case keys). Unknown blocks are preserved
  *  verbatim on the object so a round-trip save never drops them. */
 interface RawConfig {
@@ -59,13 +62,25 @@ interface RawConfig {
     model_path?: string;
     output_device?: string;
   };
-  routing?: unknown;
+  routing?: {
+    enabled?: boolean;
+    iphone?: DeviceMode;
+    ipad?: DeviceMode;
+    watch?: DeviceMode;
+    grace_s?: number;
+    allow_agent_hint?: boolean;
+  };
   shortcuts?: { reopen?: string };
   board?: RawBoardConfig;
   widgets?: unknown;
 }
 
 const FLOWS = ["question", "mood", "ema", "reminder", "ambient"] as const;
+const DEVICES = [
+  { key: "iphone", label: "iPhone" },
+  { key: "ipad", label: "iPad" },
+  { key: "watch", label: "Apple Watch" },
+] as const;
 const URGENCIES = ["low", "normal", "high"] as const;
 
 /** `<input type="color">` requires #rrggbb; expand a config-supplied #rgb. */
@@ -110,6 +125,8 @@ export default function SettingsWindow() {
   const [launchAtLogin, setLaunchAtLogin] = useState(false);
   const [hideFromDock, setHideFromDock] = useState(false);
   const [agents, setAgents] = useState<string[]>([]);
+  // null until Rust answers, so the "not available" note never flashes.
+  const [icloud, setIcloud] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -124,6 +141,9 @@ export default function SettingsWindow() {
     invoke<string[]>("list_agents")
       .then(setAgents)
       .catch(() => setAgents([]));
+    invoke<boolean>("icloud_available")
+      .then(setIcloud)
+      .catch(() => setIcloud(false));
   }, []);
 
   // Persist the whole config (preserving unknown blocks) and flash "Saved".
@@ -154,6 +174,10 @@ export default function SettingsWindow() {
   function patchBoard(p: RawBoardConfig) {
     if (!cfg) return;
     persist({ ...cfg, board: { ...cfg.board, ...p } });
+  }
+  function patchRouting(p: Partial<NonNullable<RawConfig["routing"]>>) {
+    if (!cfg) return;
+    persist({ ...cfg, routing: { ...cfg.routing, ...p } });
   }
   function patchShortcuts(p: Partial<NonNullable<RawConfig["shortcuts"]>>) {
     if (!cfg) return;
@@ -252,6 +276,8 @@ export default function SettingsWindow() {
             onPatchDefaults={patchDefaults}
             onPatchShortcuts={patchShortcuts}
             onPatchBoard={patchBoard}
+            icloud={icloud}
+            onPatchRouting={patchRouting}
             onSetAgentColor={setAgentColor}
             onTest={testVoice}
             onToggleLaunch={toggleLaunchAtLogin}
@@ -281,6 +307,8 @@ function SettingsTab(props: {
   onPatchDefaults: (p: Partial<NonNullable<RawConfig["defaults"]>>) => void;
   onPatchShortcuts: (p: Partial<NonNullable<RawConfig["shortcuts"]>>) => void;
   onPatchBoard: (p: RawBoardConfig) => void;
+  icloud: boolean | null;
+  onPatchRouting: (p: Partial<NonNullable<RawConfig["routing"]>>) => void;
   onSetAgentColor: (agent: string, color: string | undefined) => void;
   onTest: () => void;
   onToggleLaunch: (v: boolean) => void;
@@ -424,6 +452,12 @@ function SettingsTab(props: {
           Dock change applies now; persistence across restarts is coming.
         </p>
       </section>
+
+      <DevicesSection
+        routing={cfg.routing ?? {}}
+        icloud={props.icloud}
+        onPatch={props.onPatchRouting}
+      />
 
       <section className="sw__section">
         <h2>Shortcut — reopen a pending prompt</h2>
@@ -729,6 +763,54 @@ function SupertonicModel({
   );
 }
 
+/** Opt-in switch for answering on other devices through the user's iCloud. */
+export function DevicesSection({
+  routing,
+  icloud,
+  onPatch,
+}: {
+  routing: NonNullable<RawConfig["routing"]>;
+  icloud: boolean | null;
+  onPatch: (p: Partial<NonNullable<RawConfig["routing"]>>) => void;
+}) {
+  const enabled = routing.enabled === true;
+  return (
+    <section className="sw__section">
+      <h2>iPhone, iPad and Watch</h2>
+      <p className="sw__muted">
+        Answer from the Cenno Companion app. Questions travel through your own
+        private iCloud and are deleted from it once answered or expired.
+        Passwords and keys always stay on this Mac.
+      </p>
+      <Toggle
+        label="Send questions to my other devices"
+        checked={enabled}
+        disabled={icloud !== true && !enabled}
+        onChange={(v) => onPatch({ enabled: v })}
+      />
+      {icloud === false && (
+        <p className="sw__hint">
+          This copy of cenno was built without iCloud access, so nothing is sent.
+        </p>
+      )}
+      <div className={`sw__sub${enabled && icloud ? "" : " sw__sub--off"}`}>
+        {DEVICES.map(({ key, label }) => (
+          <Field key={key} label={label}>
+            <select
+              value={routing[key] ?? (key === "iphone" ? "fallback" : "off")}
+              onChange={(e) => onPatch({ [key]: e.target.value as DeviceMode })}
+            >
+              <option value="off">Never</option>
+              <option value="fallback">If I haven’t answered on this Mac</option>
+              <option value="mirror">Right away</option>
+            </select>
+          </Field>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* ───────────────────────── Integration tab ────────────────────────── */
 
 function IntegrationTab({ onCopy }: { onCopy: (t: string) => void }) {
@@ -857,10 +939,12 @@ function BoardVolume({ board, onChange }: { board: BoardConfig; onChange: (volum
 function Toggle({
   label,
   checked,
+  disabled,
   onChange,
 }: {
   label: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
@@ -868,6 +952,7 @@ function Toggle({
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className="sw__track">

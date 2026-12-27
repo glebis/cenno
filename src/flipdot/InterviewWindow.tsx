@@ -270,6 +270,17 @@ export default function InterviewWindow() {
     if (writing) field.current?.focus();
   }, [writing, id]);
 
+  // Answered on the iPhone, iPad or Watch. Rust has settled the question and
+  // sends the next one, if there is one.
+  useEffect(() => {
+    const off = listen<string>("prompt-resolved", (e) => {
+      if (!prompt || e.payload !== prompt.id || busy.current || ending !== null) return;
+      busy.current = true;
+      if (!prompt.seq || prompt.seq.last) finish(nextNotedWord());
+    });
+    return () => void off.then((stop) => stop());
+  }, [prompt, ending, finish]);
+
   const voice = useVoiceDictation({
     enabled: writing,
     getBase: () => ui.draft,

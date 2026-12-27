@@ -196,6 +196,11 @@ code {
   user-select: none;
 }
 
+.sw__toggle:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .sw__toggle input {
   position: absolute;
   opacity: 0;

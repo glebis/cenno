@@ -10,7 +10,8 @@
     "prebuild": "npm run tokens",
     "build": "astro build",
     "preview": "astro preview",
-    "widgets": "NODE_PATH=../node_modules ../node_modules/.bin/vite build --config widgets/vite.config.ts"
+    "widgets": "NODE_PATH=../node_modules ../node_modules/.bin/vite build --config widgets/vite.config.ts",
+    "fullscreen": "../node_modules/.bin/vite build --config widgets/fullscreen/vite.config.ts"
   },
   "dependencies": {
     "astro": "^5.0.0"

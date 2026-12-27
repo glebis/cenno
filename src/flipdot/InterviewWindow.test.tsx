@@ -94,6 +94,20 @@ describe("InterviewWindow", () => {
     expect(calls("answer_prompt")[1][1]).toMatchObject({ id: "p_1", answer: "yes" });
   });
 
+  it("closes with the last question when that was answered on another device", async () => {
+    m.current = event(1, "scale", "How focused were you?", true);
+    render(<InterviewWindow />);
+    await wait(1000);
+    act(() => m.listeners["prompt-resolved"]({ payload: "p_other" }));
+    await wait(5000);
+    expect(calls("interview_close")).toHaveLength(0);
+    act(() => m.listeners["prompt-resolved"]({ payload: "p_1" }));
+    fireEvent.keyDown(window, { key: "5" }); // too late: it has an answer
+    await wait(5000);
+    expect(calls("answer_prompt")).toHaveLength(0);
+    expect(calls("interview_close")).toHaveLength(1);
+  });
+
   it("shows the ordinary panel when the plain look is chosen", async () => {
     vi.mocked(getBoard).mockReturnValue({ style: "plain", panel: false, scheme: "classic", sound: "everywhere", volume: 0.5, fullScreen: "suggested" });
     m.current = event(0, "confirm", "Outside?", true);

@@ -1,4 +1,4 @@
-use cenno_lib::routing::{DeviceMode, RoutingConfig};
+use cenno_lib::routing::RoutingConfig;
 use cenno_lib::{
     capture_guard::CaptureState,
     config::CaptureConfig,
@@ -43,18 +43,11 @@ fn default_screen_context() -> ScreenContextServices {
     screen_context(ScreenContextStatus::AxUnavailable, CaptureConfig::default())
 }
 
-/// All companion devices off → `relay::write_prompt` short-circuits on empty
-/// targets, so these socket-flow tests never invoke the CloudKit FFI (which
-/// would SIGTRAP in a headless test process). Routing logic itself is unit-
-/// tested in `src/routing.rs`.
+/// Routing off → `relay::publish` short-circuits on empty targets, so these
+/// socket-flow tests never reach the CloudKit FFI. Routing logic itself is
+/// unit-tested in `src/routing.rs`.
 fn off_routing() -> RoutingConfig {
-    RoutingConfig {
-        iphone: DeviceMode::Off,
-        ipad: DeviceMode::Off,
-        watch: DeviceMode::Off,
-        grace_s: 20,
-        allow_agent_hint: true,
-    }
+    RoutingConfig::default()
 }
 
 #[tokio::test]

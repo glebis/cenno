@@ -6,9 +6,12 @@ import { createRoot } from "react-dom/client";
 import "../../src/styles/theme.css";
 import {
   ChoicePickerView,
+  DateTimeView,
   ImageChoiceView,
   MatrixView,
+  SliderView,
   StepScoreView,
+  TableView,
   TextFieldView,
 } from "../../src/a2ui/views";
 import type { StepScoreAnswer } from "../../src/a2ui/views";
@@ -29,6 +32,7 @@ function Card({
   question,
   answer,
   received,
+  via = "choice",
   children,
 }: {
   flow?: Flow;
@@ -43,13 +47,14 @@ function Card({
    * hint, never the value — so it is written out verbatim.
    */
   received?: string;
+  via?: "choice" | "text";
   children: ReactNode;
 }) {
   const cell =
     received ??
     (answer === null
-      ? "nothing yet — answer the panel"
-      : JSON.stringify({ answer, via: "choice" }));
+      ? "nothing yet, answer the panel"
+      : JSON.stringify({ answer, via }));
   return (
     <article className="wg-card">
       <h3 className="wg-card__name">{name}</h3>
@@ -114,7 +119,7 @@ function CheckList() {
   return (
     <Card
       name="Checklist"
-      note="Several picks, comma-joined in the answer — so no option value may contain a comma."
+      note="Several picks in one answer."
       payload={`ChoicePicker · "checkbox" + "multipleSelection"`}
       question="Before I push, which checks should run?"
       answer={sel.length ? sel.join(",") : null}
@@ -142,7 +147,7 @@ function MultiChips() {
     <Card
       flow="ema"
       name="Multi-pick chips"
-      note="The familiar pills, with more than one answer allowed. Best for short labels."
+      note="Short labels, one answer or several."
       payload={`ChoicePicker · "variant": "multipleSelection"`}
       question="What drained you today?"
       answer={sel.length ? sel.join(",") : null}
@@ -165,7 +170,7 @@ function IconPick() {
   return (
     <Card
       name="Pick an image"
-      note="Up to ten candidates in a grid that never leaves an orphan row. For generated art, icons, screenshots."
+      note="Up to ten images, for generated art, icons or screenshots."
       payload={`ImageChoice · "variant": "mutuallyExclusive"`}
       question="Which icon ships with the release?"
       answer={sel}
@@ -190,7 +195,7 @@ function StylePick() {
     <Card
       flow="reminder"
       name="Keep several images"
-      note="Multi-select over the same grid. The last image is a web URL, which cenno never fetches: the tile says why and stays selectable."
+      note="The last one is a web address. cenno never fetches those, but you can still pick it."
       payload={`ImageChoice · "variant": "multipleSelection"`}
       question="Keep which header styles?"
       answer={sel.length ? sel.join(",") : null}
@@ -233,7 +238,7 @@ function SecretField() {
     <Card
       flow="reminder"
       name="Collect a secret"
-      note="Masked, no dictation, hold the eye to look. The caption checks the shape live — a mismatch warns but never blocks, because a rotated or proxied key legitimately looks wrong. What the agent gets back has no field that could carry the value."
+      note="Masked while you paste. The caption checks the key's shape and only warns. The agent never gets the value."
       payload={`input · "kind": "secret"`}
       question="Paste your OpenAI API key"
       answer={sent}
@@ -272,7 +277,7 @@ function Matrix({ mode }: { mode: "matrix" | "sliders" }) {
       name={matrix ? "Rate several things" : "Rate on sliders"}
       note={
         matrix
-          ? "Up to three rows on one scale. Click a column number to rate every row at once. Nothing is sent until Done, and skipping a row is fine."
+          ? "Up to three things on one scale. Click a column number to rate them all at once."
           : "Same answer, one continuous slider per row."
       }
       payload={`RatingMatrix · "mode": "${mode}"`}
@@ -308,7 +313,7 @@ function StepScore() {
     <Card
       flow="mood"
       name="Score one step"
-      note="One item, several 0–3 scores and on/off flags. Next unlocks once every score is set — 0 counts."
+      note="One item, several scores and on/off flags."
       payload="StepScore"
       question="Score this step (0 none · 3 high)"
       answer={done}
@@ -337,18 +342,105 @@ function StepScore() {
   );
 }
 
-function Gallery() {
+function SliderCard() {
+  const [value, setValue] = useState(5);
+  const [done, setDone] = useState<string | null>(null);
   return (
-    <div className="wg-grid">
-      <RadioList />
-      <CheckList />
-      <SecretField />
-      <IconPick />
-      <StylePick />
-      <Matrix mode="matrix" />
-      <StepScore />
-      <MultiChips />
-      <Matrix mode="sliders" />
+    <Card
+      flow="ema"
+      name="Slider"
+      note="How much, without counting."
+      payload="Slider"
+      question="How much energy is left?"
+      answer={done}
+    >
+      <SliderView
+        min={0}
+        max={10}
+        step={1}
+        value={value}
+        minLabel="empty"
+        maxLabel="full"
+        onChange={setValue}
+        onCommit={(n) => setDone(String(n))}
+      />
+    </Card>
+  );
+}
+
+function DateCard() {
+  const [value, setValue] = useState("");
+  return (
+    <Card
+      flow="reminder"
+      name="Date and time"
+      note="The date or time picker you already know."
+      payload={`DateTimeInput`}
+      question="When should I remind you?"
+      answer={value || null}
+      via="text"
+    >
+      <DateTimeView kind="datetime" label="Reminder" value={value} onChange={setValue} />
+    </Card>
+  );
+}
+
+function TableCard() {
+  const [sel, setSel] = useState<string | null>(null);
+  return (
+    <Card
+      name="Table"
+      note="Compare the options before you choose."
+      payload="Table + ChoicePicker"
+      question="Which plan should I set up?"
+      answer={sel}
+    >
+      <TableView
+        columns={[{ label: "Plan" }, { label: "Storage", align: "end" }, { label: "Per month", align: "end" }]}
+        rows={[
+          ["Small", "10 GB", "€5"],
+          ["Medium", "50 GB", "€12"],
+          ["Large", "200 GB", "€30"],
+        ]}
+      />
+      <div className="wg-gap" />
+      <ChoicePickerView
+        choices={["Small", "Medium", "Large"].map((l) => ({ label: l, value: l.toLowerCase() }))}
+        selected={sel ? [sel] : []}
+        onSelect={setSel}
+      />
+    </Card>
+  );
+}
+
+const CONTROLS: { name: string; view: () => ReactNode }[] = [
+  { name: "Pick an image", view: () => <IconPick /> },
+  { name: "Radio list", view: () => <RadioList /> },
+  { name: "Checklist", view: () => <CheckList /> },
+  { name: "Chips", view: () => <MultiChips /> },
+  { name: "Slider", view: () => <SliderCard /> },
+  { name: "Rate several things", view: () => <Matrix mode="matrix" /> },
+  { name: "Rate on sliders", view: () => <Matrix mode="sliders" /> },
+  { name: "Score one step", view: () => <StepScore /> },
+  { name: "Table", view: () => <TableCard /> },
+  { name: "Date and time", view: () => <DateCard /> },
+  { name: "Keep several images", view: () => <StylePick /> },
+  { name: "Secret", view: () => <SecretField /> },
+];
+
+function Gallery() {
+  const [current, setCurrent] = useState(0);
+  return (
+    <div className="wg-gallery">
+      <div className="wg-names" role="group" aria-label="Controls">
+        {CONTROLS.map((c, i) => (
+          <button key={c.name} type="button" aria-pressed={i === current} onClick={() => setCurrent(i)}>
+            {c.name}
+          </button>
+        ))}
+      </div>
+      {/* Keyed, so every control starts fresh when it is picked. */}
+      <div key={current}>{CONTROLS[current].view()}</div>
     </div>
   );
 }
