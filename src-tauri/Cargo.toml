@@ -80,6 +80,10 @@ tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "18ffb9
 # (suppress.rs). Both crates are already in tauri's macOS dep tree.
 core-graphics = "0.25"
 core-foundation = "0.10"
+# Which app is in front (call.rs). Already in tauri's macOS dep tree.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 # voice_text dictation: a Swift module (src-tauri/swift) wraps Apple's
 # SpeechAnalyzer/SpeechTranscriber (macOS 26+, long-form on-device). swift-rs
 # compiles + links it; voice.rs calls its @_cdecl entry points.

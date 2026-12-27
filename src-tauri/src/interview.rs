@@ -105,7 +105,7 @@ mod tests {
     use super::*;
 
     fn seq(run: &str) -> SeqMeta {
-        SeqMeta { index: 0, total: 3, last: false, run: run.into(), title: None, full_screen: true }
+        SeqMeta { index: 0, total: 3, last: false, run: run.into(), title: None, full_screen: true, busy: false }
     }
 
     fn ids(v: &[&str]) -> Vec<String> {

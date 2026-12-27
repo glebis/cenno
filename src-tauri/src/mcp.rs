@@ -456,6 +456,7 @@ impl CennoServer {
                 run: run.clone(),
                 title: title.clone(),
                 full_screen: full_screen && index == 0,
+                busy: false,
             };
             let resp = self
                 .registry

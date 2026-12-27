@@ -203,6 +203,9 @@ pub struct BoardConfig {
     /// [`BOARD_FULL_SCREEN`] (built-in: "suggested", when the agent asks for
     /// it). The user still starts each one.
     pub full_screen: Option<String>,
+    /// Don't offer full screen during a call or over a full-screen app; the
+    /// run comes in the small panel (built-in: true). See `crate::call`.
+    pub hold_when_busy: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -391,12 +394,13 @@ mod tests {
         cfg.sanitize();
         assert!(cfg.board.style.is_none() && cfg.board.sound.is_none() && cfg.board.volume.is_none() && cfg.board.full_screen.is_none());
         let mut cfg: Config =
-            serde_json::from_str(r#"{"board":{"style":"plain","sound":"full-screen","volume":0.2,"full_screen":"never"}}"#).unwrap();
+            serde_json::from_str(r#"{"board":{"style":"plain","sound":"full-screen","volume":0.2,"full_screen":"never","hold_when_busy":false}}"#).unwrap();
         cfg.sanitize();
         assert_eq!(cfg.board.style.as_deref(), Some("plain"));
         assert_eq!(cfg.board.sound.as_deref(), Some("full-screen"));
         assert_eq!(cfg.board.volume, Some(0.2));
         assert_eq!(cfg.board.full_screen.as_deref(), Some("never"));
+        assert_eq!(cfg.board.hold_when_busy, Some(false));
     }
 
     #[test]

@@ -40,6 +40,7 @@ export interface RawBoardConfig {
   sound?: string;
   volume?: number;
   full_screen?: string;
+  hold_when_busy?: boolean;
 }
 
 /** Resolved settings of the mechanical boards (flip-dot, split-flap). */
@@ -56,6 +57,8 @@ export interface BoardConfig {
   volume: number;
   /** Which runs are offered full screen: those an agent suggests, every one, or none. */
   fullScreen: "suggested" | "every" | "never";
+  /** Offer nothing full screen during a call or over a full-screen app. */
+  holdWhenBusy: boolean;
 }
 
 export const DEFAULT_VOLUME = 0.5;
@@ -140,6 +143,7 @@ export function resolveBoard(raw: RawBoardConfig | undefined): BoardConfig {
     sound: raw?.sound === "full-screen" || raw?.sound === "everywhere" ? raw.sound : "off",
     volume: typeof raw?.volume === "number" ? Math.min(1, Math.max(0, raw.volume)) : DEFAULT_VOLUME,
     fullScreen: raw?.full_screen === "every" || raw?.full_screen === "never" ? raw.full_screen : "suggested",
+    holdWhenBusy: raw?.hold_when_busy !== false,
   };
 }
 

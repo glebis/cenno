@@ -48,11 +48,11 @@ describe("refreshUserConfig (settings saved → panel picks it up live)", () => 
   });
 
   it("resolves board settings, falling back on anything unknown", async () => {
-    disk.config = { board: { style: "plain", sound: "full-screen", volume: 0.2, full_screen: "every" } };
+    disk.config = { board: { style: "plain", sound: "full-screen", volume: 0.2, full_screen: "every", hold_when_busy: false } };
     await refreshUserConfig();
-    expect(getBoard()).toMatchObject({ style: "plain", sound: "full-screen", volume: 0.2, fullScreen: "every" });
+    expect(getBoard()).toMatchObject({ style: "plain", sound: "full-screen", volume: 0.2, fullScreen: "every", holdWhenBusy: false });
     expect(resolveBoard({ style: "neon", sound: "loud", volume: 7, full_screen: "always" })).toEqual({
-      style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 1, fullScreen: "suggested",
+      style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 1, fullScreen: "suggested", holdWhenBusy: true,
     });
   });
 

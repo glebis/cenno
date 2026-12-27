@@ -1,6 +1,7 @@
 pub mod a2ui_guard;
 pub mod audio;
 pub mod bridge;
+pub mod call;
 pub mod capture_guard;
 pub mod cli;
 pub mod config;
@@ -73,13 +74,14 @@ fn open_source_session(
 /// still answerable. Ordered by queue policy (urgency, then arrival).
 #[tauri::command]
 fn pending_prompts(
+    app: tauri::AppHandle,
     state: tauri::State<PromptRegistry>,
     interviews: tauri::State<Interviews>,
 ) -> Vec<PromptEvent> {
     panel_queue(&state, &interviews)
         .into_iter()
         .map(|(id, request, remaining_s)| PromptEvent {
-            seq: interviews.seq(&id),
+            seq: note_busy(&app, interviews.seq(&id)),
             id,
             request,
             remaining_s,
@@ -515,6 +517,19 @@ fn fullscreen_on_panel_display(handle: &tauri::AppHandle) -> bool {
     crate::suppress::fullscreen_on_display(panel_display_target(handle))
 }
 
+/// Mark a run whose first question is about to be shown while the user is on a
+/// call or in a full-screen app. The panel then doesn't offer the full screen,
+/// unless Settings says otherwise (`board.hold_when_busy`).
+///
+/// A full-screen app normally keeps the prompt from being shown at all; it
+/// matters here when quiet mode is off or the user asked to see the prompt.
+fn note_busy(handle: &tauri::AppHandle, seq: Option<SeqMeta>) -> Option<SeqMeta> {
+    seq.map(|mut s| {
+        s.busy = s.index == 0 && (crate::call::on_call() || fullscreen_on_panel_display(handle));
+        s
+    })
+}
+
 /// Front of the queue to replay. `pending()` is already ordered by the queue
 /// policy (urgency High→Normal→Low, then arrival), so replay simply takes the
 /// first entry — the same prompt the frontend's `advanceOrHide` would surface.
@@ -626,7 +641,7 @@ pub(crate) fn replay_pending(handle: &tauri::AppHandle, force: bool) {
     if let Some((id, request, remaining_s)) = pick_replay(panel_queue(&registry, &interviews)) {
         eprintln!("cenno: replaying pending prompt {id} ({remaining_s}s left)");
         let payload = PromptEvent {
-            seq: interviews.seq(&id),
+            seq: note_busy(handle, interviews.seq(&id)),
             id,
             request,
             remaining_s,
@@ -1462,7 +1477,7 @@ pub fn run() {
                             // layer already resolved timeout_s against config.
                             remaining_s: req.timeout_secs(None),
                             // None for plain ask_user; Some for ask_sequence steps.
-                            seq,
+                            seq: note_busy(&handle, seq),
                         };
                         if route == Route::Interview {
                             if let Err(e) = handle.emit("interview-prompt", payload) {

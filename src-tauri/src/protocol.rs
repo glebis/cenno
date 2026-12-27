@@ -463,6 +463,10 @@ pub struct SeqMeta {
     pub title: Option<String>,
     /// Offer the full-screen board before showing this question.
     pub full_screen: bool,
+    /// The user is on a call or in a full-screen app, so nothing should be
+    /// offered full screen. Known only when the first question is shown.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub busy: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]

@@ -403,6 +403,13 @@ function SettingsTab(props: {
             <option value="never">Never, only with the button in the panel</option>
           </select>
         </Field>
+        {board.fullScreen !== "never" && (
+          <Toggle
+            label="Not during calls or over full-screen apps"
+            checked={board.holdWhenBusy}
+            onChange={(v) => props.onPatchBoard({ hold_when_busy: v })}
+          />
+        )}
         <Field label="Look">
           <select value={board.style} onChange={(e) => props.onPatchBoard({ style: e.target.value })}>
             <option value="flip-dot">Flip-dot: turning discs</option>

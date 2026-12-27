@@ -101,6 +101,8 @@ export interface Prompt {
     title?: string;
     /** The agent suggests the full-screen board and the user hasn't chosen yet. */
     full_screen?: boolean;
+    /** The user is on a call or in a full-screen app (first question only). */
+    busy?: boolean;
   };
   /**
    * Validated `data:audio/…;base64,…` URI for the panel to play (server-set by

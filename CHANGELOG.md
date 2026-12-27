@@ -32,6 +32,10 @@ All notable changes to cenno are documented here. The format follows
 - **Settings for full screen and sound**: which runs are offered full screen
   (suggested by the agent, every run, or none), the look, where the board may be
   heard, and how loud.
+- **No full-screen offer during calls.** While Zoom, Teams, FaceTime, a chat app
+  or a call in the browser is using the microphone, or another app is full
+  screen, a run of questions comes in the small panel. On by default, with a
+  switch in Settings; no permission is needed.
 - **Answer from your iPhone, iPad or Watch.** Settings has a new switch that
   sends questions to the Cenno Companion app through your own private iCloud.
   An answer given there now reaches the waiting agent and takes the question off

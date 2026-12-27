@@ -548,6 +548,28 @@ describe("full-screen offer", () => {
     await set("suggested");
   });
 
+  it("comes in the small panel during a call, unless Settings says otherwise", async () => {
+    const busy = offer();
+    const board = async (b: object) => {
+      vi.mocked(invoke).mockResolvedValueOnce({ board: b });
+      await refreshUserConfig();
+    };
+    for (const full_screen of ["suggested", "every"]) {
+      await board({ full_screen });
+      await renderApp();
+      emitPrompt({ ...busy, seq: { ...busy.seq, busy: true } });
+      expect(screen.queryByRole("button", { name: "Begin" })).toBeNull();
+      expect(screen.getByText("First question?")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy();
+      cleanup();
+    }
+    await board({ hold_when_busy: false });
+    await renderApp();
+    emitPrompt({ ...busy, seq: { ...busy.seq, busy: true } });
+    expect(screen.getByRole("button", { name: "Begin" })).toBeTruthy();
+    await board({});
+  });
+
   it("Later ends the run unanswered", async () => {
     await renderApp();
     emitPrompt(offer());

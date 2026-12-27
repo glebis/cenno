@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested" });
+  vi.mocked(getBoard).mockReset().mockReturnValue({ style: "flip-dot", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested", holdWhenBusy: true });
 });
 
 describe("InterviewWindow", () => {
@@ -109,7 +109,7 @@ describe("InterviewWindow", () => {
   });
 
   it("shows the ordinary panel when the plain look is chosen", async () => {
-    vi.mocked(getBoard).mockReturnValue({ style: "plain", panel: false, scheme: "classic", sound: "everywhere", volume: 0.5, fullScreen: "suggested" });
+    vi.mocked(getBoard).mockReturnValue({ style: "plain", panel: false, scheme: "classic", sound: "everywhere", volume: 0.5, fullScreen: "suggested", holdWhenBusy: true });
     m.current = event(0, "confirm", "Outside?", true);
     const { container } = render(<InterviewWindow />);
     await wait(100);
@@ -165,7 +165,7 @@ describe("InterviewWindow", () => {
   });
 
   it("runs the same way on the split-flap board", async () => {
-    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested" });
+    vi.mocked(getBoard).mockReturnValue({ style: "split-flap", panel: false, scheme: "classic", sound: "off", volume: 0.5, fullScreen: "suggested", holdWhenBusy: true });
     m.current = event(0, "confirm", "Outside?");
     render(<InterviewWindow />);
     await wait(100);

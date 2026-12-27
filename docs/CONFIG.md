@@ -54,6 +54,7 @@ Working examples: [`docs/examples/dot-cenno/`](examples/dot-cenno/).
   },
   "board": {
     "full_screen": "suggested",    // which question runs are offered full screen: suggested (by the agent) | every | never
+    "hold_when_busy": true,        // no such offer during a call or over a full-screen app
     "style": "flip-dot",           // flip-dot | split-flap | plain (no board: the small panel, enlarged)
     "panel": false,                // show questions on the board in the small panel too
     "scheme": "classic",           // classic | signal | amber | phosphor | rail | paper
@@ -163,6 +164,17 @@ full screen. The user starts each one with Begin; whatever the setting, the
 button in the panel header takes any run full screen. The full screen has the
 look chosen in `style`: one of the two boards, or `plain`, which shows the
 usual small panel enlarged in proportion.
+
+`hold_when_busy` (on by default) leaves the offer out while you are on a call
+or in a full-screen app: the questions come in the small panel. A call means
+that a calling app, a chat app or a browser is using the microphone, or that an
+app made for calls, such as Zoom, Teams or FaceTime, is in front. A browser
+doesn't tell cenno which page is using the microphone, so a voice message
+recorded in a tab counts too, and a browser call joined without a microphone is
+not noticed. Dictation apps don't count. Before macOS 14.2 any use of the
+microphone counts. None of this needs a permission, and it is neither stored nor
+sent to the agent. Separately, *Don't show in fullscreen* in the menu-bar menu holds
+back every question while another app is full screen on the same display.
 
 `panel` puts the board in the small panel too. Questions a board can't show
 whole keep ordinary text. `scheme`, `panel`, `sound` and `volume` only concern

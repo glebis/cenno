@@ -655,9 +655,12 @@ function App() {
 
   const seq = active?.prompt.seq;
   // At most once per run, on its first question.
-  const { fullScreen } = getBoard();
+  const { fullScreen, holdWhenBusy } = getBoard();
   const offering =
-    !!seq && seq.run !== panelRun && (fullScreen === "every" ? seq.index === 0 : fullScreen === "suggested" && !!seq.full_screen);
+    !!seq &&
+    seq.run !== panelRun &&
+    !(holdWhenBusy && seq.busy) &&
+    (fullScreen === "every" ? seq.index === 0 : fullScreen === "suggested" && !!seq.full_screen);
 
   // sound-out: speak the prompt aloud when it appears, gated by urgency +
   // ~/.cenno config. Called before the early returns so hook order stays
